@@ -1,0 +1,102 @@
+# Lab411 roadmap
+
+**Goal:** a school platform for networking and cybersecurity classes, in the spirit of
+[CYLAB](https://cylab.edubox.cz/): students open their lab VMs in a browser with no local
+client, teachers monitor and manage the class, and every action is logged.
+
+Lab411 already covers the hard infrastructure parts CYLAB advertises (Proxmox VMs, browser
+consoles, teacher panel). What it adds on top is the **networking and security** angle:
+VLAN topologies wired per student, attacker/target CVE labs, and isolated lab networks.
+
+The CYLAB public page lists three pillars; each maps to a phase below:
+
+| CYLAB pillar | Lab411 phase |
+|---|---|
+| Web access, no local client | Phase 2 |
+| Teacher panel: monitoring student activity | Phase 3 |
+| Security: WAF + comprehensive activity logging | Phases 1 and 2 |
+
+Phases 4 and 5 are where Lab411 goes beyond it: guided networking/security exercises with
+automatic checking, and school integration.
+
+Status legend: ✅ done · 🚧 in progress · ⬜ not started
+
+---
+
+## Phase 0: Hygiene (must happen first)
+
+Both repositories are **public on GitHub**.
+
+- ⬜ **Rotate the MongoDB admin password.** `internal/core/auth/login_test.go` in the backend
+  repo contained the Mongo admin credentials for `10.0.10.51`. Removing them from the code does not
+  remove them from git history; the password must be changed on the server. (Owner action.)
+- ✅ Credentials and lab IPs removed from the backend test code.
+- ✅ Backend tests run offline: tests that need Mongo/Redis/Proxmox read their connection from
+  the environment and run only with `LAB411_INTEGRATION=1`, so `go test ./...` passes anywhere.
+- ✅ CI on every pull request for both repos (vet, tests, typecheck, frontend build).
+- ⬜ Merge the `fix/ui-usability-and-slim-frontend` branch of the client (UI fixes, slimmer bundle,
+  redesign) and release it.
+
+## Phase 1: Security baseline
+
+Required before a school will put student accounts on it.
+
+- ✅ Passwords hashed with bcrypt instead of unsalted SHA-256. Existing accounts upgrade
+  transparently on their next login; no reset needed.
+- ✅ Session tokens from a cryptographic random source (was `math/rand` + SHA-256).
+- ⬜ CORS restricted to configured origins (currently `*` with credentials) and the console
+  WebSocket checks its origin.
+- ⬜ No hardcoded infrastructure: node IPs in `core/vms/catalog.go` and the `10.0.10.52` fallback in
+  `vnc_external.go` come from configuration / the node pool.
+- ⬜ Login rate limiting and lockout after repeated failures.
+- ⬜ Sessions: sliding expiry while active, server-side logout, "log out all sessions" for teachers.
+- ⬜ **Audit log**: every login, VM action, network change, console open and teacher action written
+  to a Mongo `audit` collection with user, time, IP and target. Viewer in the teacher panel.
+
+## Phase 2: Web access (no client install)
+
+Students open a URL; nothing to install. The React frontend already has HTTP code paths for
+everything, so this is mostly packaging.
+
+- ⬜ Backend serves the built frontend (embedded `dist/`) on the same origin as the API.
+- ⬜ One frontend platform adapter: browser vs. desktop differences (pop-out console windows,
+  local config, updater) live in one module instead of `window.go` checks in every component.
+- ⬜ Production deployment: `docker compose` with backend, MongoDB, Redis and a TLS reverse proxy
+  (Caddy or nginx), with an optional WAF (e.g. Coraza/ModSecurity rules) in front.
+- ⬜ Decide the desktop app's future: keep as a thin wrapper around the web URL, or retire it.
+
+## Phase 3: Classroom management
+
+- ⬜ Classes/groups: teacher creates a class, imports students (CSV), assigns labs to the whole class.
+- ⬜ Scheduled labs: start/end time, auto-stop at the end of the lesson, auto-teardown after N days.
+- ⬜ Live class dashboard: who is online, which VMs run, last console activity, per student.
+- ⬜ Teacher can open (or watch read-only) any student's console to help.
+- ⬜ Quotas per student/class: max VMs, RAM, running time.
+
+## Phase 4: Networking and security exercises
+
+The differentiator for networking and cybersecurity classes.
+
+- ⬜ Lab assignments with instructions: markdown task panel shown beside the console,
+  step by step, with hints.
+- ⬜ Automatic checking: flag submission for CTF-style labs; live checks for networking labs
+  (e.g. "PC1 can ping PC2", "VLAN 20 is isolated") run through the QEMU guest agent.
+- ⬜ Scores and progress per student and class; export for grading.
+- ⬜ Ready-made lab library: VLANs and trunking, routing, NAT/firewall, DHCP/DNS, Wi-Fi security,
+  web exploitation (existing CVE catalog), forensics, red vs. blue team.
+- ⬜ CTF / competition mode with a scoreboard and time limit.
+
+## Phase 5: School integration
+
+- ⬜ Sign in with Microsoft 365 / Google Workspace (most Czech schools use one of them).
+- ⬜ Grade export (CSV, later an LMS such as Moodle).
+- ⬜ Czech/English UI switch.
+
+---
+
+## Engineering debt to pay down along the way
+
+- `App.tsx` (~1000 lines) and the large modals hold most state and inline styles; split into hooks
+  and move styles into the stylesheet as screens are touched.
+- Replace `as any` casts with types generated from the backend's OpenAPI spec.
+- Frontend unit tests (vitest) for pure logic: filters, topology layout, IP parsing.
