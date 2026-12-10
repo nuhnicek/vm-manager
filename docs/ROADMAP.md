@@ -53,8 +53,10 @@ Required before a school will put student accounts on it.
 - ✅ Sessions: 1 h sliding idle timeout, 12 h maximum, server-side logout (`POST /auth/logout`).
 - ⬜ "Log out all sessions" for a user, and automatically on password reset / account deletion
   (needs a per-user session index in Redis).
-- ⬜ **Audit log**: every login, VM action, network change, console open and teacher action written
-  to a Mongo `audit` collection with user, time, IP and target. Viewer in the teacher panel.
+- ✅ **Audit log**: every login, VM action, network change, console session (with duration) and
+  teacher action written to a Mongo `audit` collection with user, time, IP, target and result;
+  secrets are never stored; kept `AUDIT_RETENTION_DAYS` (default 365). Viewer in the teacher
+  panel ("Záznam aktivit") with user/category/failure filters.
 
 ## Phase 2: Web access (no client install)
 

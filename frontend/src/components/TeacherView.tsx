@@ -8,6 +8,7 @@ import { StudentsManager } from './StudentsManager';
 import { ConfirmModal } from './ConfirmModal';
 import { NetworkTopologyModal } from './NetworkTopologyModal';
 import { apiFetch } from '../api';
+import { AuditLogView } from './AuditLogView';
 
 interface TeacherViewProps {
     token: string;
@@ -26,7 +27,7 @@ interface TeacherViewProps {
     onTabChange?: (tab: TeacherTab) => void;
 }
 
-export type TeacherTab = 'labs' | 'templates' | 'fleet' | 'students';
+export type TeacherTab = 'labs' | 'templates' | 'fleet' | 'students' | 'audit';
 
 export function TeacherView({
     token,
@@ -442,12 +443,13 @@ export function TeacherView({
             {onTabChange && (
                 <div className="page-head">
                     <div>
-                        <h1>{{ labs: 'Laboratoře', students: 'Třída a studenti', templates: 'Šablony', fleet: 'Cluster a uzly' }[activeTab]}</h1>
+                        <h1>{{ labs: 'Laboratoře', students: 'Třída a studenti', templates: 'Šablony', fleet: 'Cluster a uzly', audit: 'Záznam aktivit' }[activeTab]}</h1>
                         <p>{{
                             labs: 'Scénáře, které můžete nasadit studentům, a laboratoře, které právě běží.',
                             students: 'Účty studentů, jejich stroje a nasazené laboratoře.',
                             templates: 'Základní obrazy, ze kterých se klonují stroje a laboratoře.',
                             fleet: 'Uzly Proxmoxu a všechny stroje napříč clusterem.',
+                            audit: 'Kdo co kdy udělal: přihlášení, práce se stroji a sítěmi, konzole a zásahy učitelů.',
                         }[activeTab]}</p>
                     </div>
                 </div>
@@ -826,6 +828,8 @@ export function TeacherView({
                     onClearStudentFilter={() => setFleetFilterQuery('')}
                 />
             )}
+
+            {activeTab === 'audit' && <AuditLogView onMessage={onMessage} />}
 
             {activeTab === 'students' && (
                 <StudentsManager 
