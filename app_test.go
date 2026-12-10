@@ -124,3 +124,15 @@ func TestAppGetVMsAndTemplatesLive(t *testing.T) {
 		t.Fatal("expected error for non-existent template ID, got nil")
 	}
 }
+
+func TestTooManyAttemptsMessage(t *testing.T) {
+	if got := tooManyAttemptsMessage("840"); !strings.Contains(got, "14 min") {
+		t.Errorf("840s should round up to 14 min: %q", got)
+	}
+	if got := tooManyAttemptsMessage("61"); !strings.Contains(got, "2 min") {
+		t.Errorf("61s should round up to 2 min: %q", got)
+	}
+	if got := tooManyAttemptsMessage(""); strings.Contains(got, "min.") {
+		t.Errorf("missing header should give a generic message: %q", got)
+	}
+}

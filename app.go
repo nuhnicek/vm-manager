@@ -1026,8 +1026,12 @@ func (a *App) Login(email, password string) (*AuthResult, error) {
 		return nil, fmt.Errorf("invalid login request format")
 	}
 
-	if resp.StatusCode == http.StatusInternalServerError {
-		return nil, fmt.Errorf("invalid email or password")
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusInternalServerError {
+		return nil, fmt.Errorf("Neplatný e-mail nebo heslo.")
+	}
+
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, fmt.Errorf("%s", tooManyAttemptsMessage(resp.Header.Get("Retry-After")))
 	}
 
 	return nil, fmt.Errorf("login failed with status %d", resp.StatusCode)
@@ -1098,7 +1102,27 @@ func (a *App) VerifySession(token string) (bool, error) {
 	return false, nil
 }
 
+// tooManyAttemptsMessage turns a Retry-After value (seconds) into a user-facing message.
+func tooManyAttemptsMessage(retryAfter string) string {
+	secs, err := strconv.Atoi(strings.TrimSpace(retryAfter))
+	if err != nil || secs <= 0 {
+		return "Příliš mnoho neúspěšných pokusů o přihlášení. Zkuste to prosím později."
+	}
+	mins := (secs + 59) / 60
+	return fmt.Sprintf("Příliš mnoho neúspěšných pokusů o přihlášení. Zkuste to znovu za %d min.", mins)
+}
+
+// Logout ends the session on the backend (best effort) and clears local state.
 func (a *App) Logout() {
+	if a.authToken != "" {
+		if req, err := http.NewRequest("POST", a.backendURL+"/auth/logout", nil); err == nil {
+			req.Header.Set("Authorization", a.authToken)
+			client := &http.Client{Timeout: 5 * time.Second}
+			if resp, err := client.Do(req); err == nil {
+				resp.Body.Close()
+			}
+		}
+	}
 	a.authToken = ""
 	a.userEmail = ""
 	a.userRole = ""

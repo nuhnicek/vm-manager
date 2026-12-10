@@ -375,6 +375,9 @@ function App() {
         try {
             if (typeof window !== 'undefined' && (window as any).go?.main?.App?.Logout) {
                 await Logout();
+            } else if (localStorage.getItem('vm_manager_token')) {
+                // End the session on the server so the token stops working.
+                await apiFetch('/auth/logout', { method: 'POST' });
             }
         } catch (e) {
             console.error('Logout error:', e);

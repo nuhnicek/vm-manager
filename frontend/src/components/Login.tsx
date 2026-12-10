@@ -59,6 +59,11 @@ export function Login({ onLoginSuccess, onOpenConfig, activeEnvName, backendUrl 
                     role = data.role || '';
                 } else if (resp.status === 500 || resp.status === 401) {
                     throw new Error('Neplatný e-mail nebo heslo.');
+                } else if (resp.status === 429) {
+                    const secs = parseInt(resp.headers.get('Retry-After') || '', 10);
+                    throw new Error(secs > 0
+                        ? `Příliš mnoho neúspěšných pokusů o přihlášení. Zkuste to znovu za ${Math.ceil(secs / 60)} min.`
+                        : 'Příliš mnoho neúspěšných pokusů o přihlášení. Zkuste to prosím později.');
                 } else if (resp.status === 400) {
                     throw new Error('Neplatný formát požadavku na přihlášení.');
                 } else {
