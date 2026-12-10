@@ -31,7 +31,8 @@ export async function getBackendBaseUrl(): Promise<string> {
         cachedBackendUrl = envBackend.replace(/\/+$/, '');
         return cachedBackendUrl;
     }
-    cachedBackendUrl = 'http://10.0.10.30:8080';
+    // Web deployment: the backend serves this page, so the API is on the same origin.
+    cachedBackendUrl = window.location.origin;
     return cachedBackendUrl;
 }
 

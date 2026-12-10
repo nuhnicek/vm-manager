@@ -24,6 +24,7 @@ import { CatalogModal } from './components/CatalogModal';
 import { UpdateModal } from './components/UpdateModal';
 import { ConfigModal } from './components/ConfigModal';
 import { apiFetch } from './api';
+import { isDesktop, consoleWindowUrl, consoleParamsFromUrl } from './platform';
 
 import './App.css';
 
@@ -131,7 +132,7 @@ function App() {
 
     useEffect(() => {
         // Check for updates on startup if allowed by config
-        if (appConfig === null || appConfig.auto_check_update !== false) {
+        if (isDesktop() && (appConfig === null || appConfig.auto_check_update !== false)) {
             checkForUpdates(false);
         }
     }, [appConfig?.auto_check_update]);
@@ -147,6 +148,15 @@ function App() {
 
     useEffect(() => {
         const checkLaunchedConsole = async () => {
+            if (!isDesktop()) {
+                // Web: a pop-out console window is this page with ?console=<vmid>.
+                const p = consoleParamsFromUrl();
+                if (p) {
+                    setLaunchedConsoleParams({ id: p.id, name: p.name || p.id, node: p.node || '' });
+                    setLaunchedConsoleVM(p.name || p.id);
+                }
+                return;
+            }
             try {
                 if (typeof window !== 'undefined' && (window as any).go?.main?.App?.GetConsoleParams) {
                     const params = await GetConsoleParams();
@@ -487,11 +497,19 @@ function App() {
         setActiveConsoleVM(targetVM);
     };
 
-    const handlePopOutConsole = async (id: string) => {
+    const handlePopOutConsole = async (vm: { id: string | number; name?: string; node?: string }) => {
+        const id = String(vm.id);
         try {
             if (typeof window !== 'undefined' && (window as any).go?.main?.App?.OpenConsole) {
                 await OpenConsole(id);
                 setActiveConsoleVM(null);
+            } else {
+                const win = window.open(consoleWindowUrl({ id, name: vm.name, node: vm.node }), `lab411-console-${id}`, 'popup,width=1280,height=820');
+                if (win) {
+                    setActiveConsoleVM(null);
+                } else {
+                    setMessage('Prohlížeč zablokoval nové okno. Povolte pro tuto stránku vyskakovací okna.');
+                }
             }
         } catch (error) {
             setMessage(`Chyba při otevírání samostatného okna konzole: ${error}`);
@@ -828,7 +846,7 @@ function App() {
         }
     };
 
-    const activeEnvName = appConfig?.environments && appConfig.environment && appConfig.environments[appConfig.environment]
+    const activeEnvName = !isDesktop() ? window.location.host : appConfig?.environments && appConfig.environment && appConfig.environments[appConfig.environment]
         ? appConfig.environments[appConfig.environment].name || appConfig.environment
         : (appConfig?.environment || 'Lab 411');
 
@@ -840,8 +858,12 @@ function App() {
                     vmId={launchedConsoleParams?.id || launchedConsoleVM}
                     vmName={launchedConsoleParams?.name || launchedConsoleVM}
                     vmNode={launchedConsoleParams?.node}
-                    token={launchedConsoleParams?.token || authToken}
+                    token={launchedConsoleParams?.token || authToken || localStorage.getItem('vm_manager_token') || ''}
                     onClose={() => {
+                        if (!isDesktop()) {
+                            window.close();
+                            return;
+                        }
                         try {
                             Quit();
                         } catch {
@@ -868,7 +890,7 @@ function App() {
             <>
                 <Login 
                     onLoginSuccess={handleLoginSuccess}
-                    onOpenConfig={() => setIsConfigModalOpen(true)}
+                    onOpenConfig={isDesktop() ? () => setIsConfigModalOpen(true) : undefined}
                     activeEnvName={activeEnvName}
                     backendUrl={appConfig?.backend_url}
                 />
@@ -901,9 +923,9 @@ function App() {
                 hasUpdate={Boolean(updateInfo?.has_update)}
                 updateVersion={updateInfo?.latest_version}
                 onOpenUpdate={() => setIsUpdateModalOpen(true)}
-                onCheckUpdate={() => checkForUpdates(true)}
+                onCheckUpdate={isDesktop() ? () => checkForUpdates(true) : undefined}
                 isCheckingUpdate={isCheckingUpdate}
-                onOpenConfig={() => setIsConfigModalOpen(true)}
+                onOpenConfig={isDesktop() ? () => setIsConfigModalOpen(true) : undefined}
                 activeEnvName={activeEnvName}
             />
             <main className="main">
@@ -989,7 +1011,7 @@ function App() {
                     vmNode={(activeConsoleVM as any).node}
                     token={authToken}
                     onClose={() => setActiveConsoleVM(null)}
-                    onPopOut={() => handlePopOutConsole(String(activeConsoleVM.id))}
+                    onPopOut={() => handlePopOutConsole({ id: activeConsoleVM.id, name: activeConsoleVM.name, node: (activeConsoleVM as any).node })}
                 />
                 </Suspense>
             )}
