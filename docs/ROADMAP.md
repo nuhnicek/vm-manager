@@ -44,12 +44,15 @@ Required before a school will put student accounts on it.
 - ✅ Passwords hashed with bcrypt instead of unsalted SHA-256. Existing accounts upgrade
   transparently on their next login; no reset needed.
 - ✅ Session tokens from a cryptographic random source (was `math/rand` + SHA-256).
-- ⬜ CORS restricted to configured origins (currently `*` with credentials) and the console
-  WebSocket checks its origin.
-- ⬜ No hardcoded infrastructure: node IPs in `core/vms/catalog.go` and the `10.0.10.52` fallback in
-  `vnc_external.go` come from configuration / the node pool.
-- ⬜ Login rate limiting and lockout after repeated failures.
-- ⬜ Sessions: sliding expiry while active, server-side logout, "log out all sessions" for teachers.
+- ✅ CORS restricted to an allowlist (`ALLOWED_ORIGINS`; the desktop app is always allowed) and the
+  console WebSocket checks its origin.
+- ✅ No hardcoded infrastructure: node SSH hosts come from `NODE_SSH_HOSTS` or the node pool, the
+  advertised VNC host from `BACKEND_IP` or auto-detection.
+- ✅ Login rate limiting: 5 failures lock an account for 15 min, 30 failures block an IP.
+  `X-Forwarded-For` is only trusted from `TRUSTED_PROXIES`.
+- ✅ Sessions: 1 h sliding idle timeout, 12 h maximum, server-side logout (`POST /auth/logout`).
+- ⬜ "Log out all sessions" for a user, and automatically on password reset / account deletion
+  (needs a per-user session index in Redis).
 - ⬜ **Audit log**: every login, VM action, network change, console open and teacher action written
   to a Mongo `audit` collection with user, time, IP and target. Viewer in the teacher panel.
 
