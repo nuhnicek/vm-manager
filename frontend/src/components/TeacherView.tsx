@@ -3,13 +3,12 @@ import { main } from '../../wailsjs/go/models';
 import { LabTemplate, LabInstance, ProxmoxNode, TeacherStudentInfo } from '../types';
 import { CreateLabModal } from './CreateLabModal';
 import { TemplatesManager } from './TemplatesManager';
-import { FleetNodesView } from './FleetNodesView';
-import { StudentsManager } from './StudentsManager';
 import { ConfirmModal } from './ConfirmModal';
 import { NetworkTopologyModal } from './NetworkTopologyModal';
 import { apiFetch } from '../api';
 import { AuditLogView } from './AuditLogView';
 import { ClassesView, SchoolClass } from './ClassesView';
+import { RowMenu } from './RowMenu';
 
 interface TeacherViewProps {
     token: string;
@@ -26,9 +25,11 @@ interface TeacherViewProps {
     /** When provided, tab navigation is driven by the app sidebar. */
     activeTab?: TeacherTab;
     onTabChange?: (tab: TeacherTab) => void;
+    /** Show one student's machines in the machine list. */
+    onViewStudentVMs?: (email: string) => void;
 }
 
-export type TeacherTab = 'labs' | 'templates' | 'fleet' | 'classes' | 'students' | 'audit';
+export type TeacherTab = 'labs' | 'templates' | 'classes' | 'audit';
 
 export function TeacherView({
     token,
@@ -43,7 +44,8 @@ export function TeacherView({
     onDeleteVM,
     onOpenConsole,
     activeTab: controlledTab,
-    onTabChange
+    onTabChange,
+    onViewStudentVMs,
 }: TeacherViewProps) {
     const [localTab, setLocalTab] = useState<TeacherTab>('labs');
     const activeTab = controlledTab ?? localTab;
@@ -56,7 +58,6 @@ export function TeacherView({
     const [isLoading, setIsLoading] = useState(false);
     const [isCreateLabOpen, setIsCreateLabOpen] = useState(false);
 
-    const [fleetFilterQuery, setFleetFilterQuery] = useState('');
 
     const [deployingLab, setDeployingLab] = useState<LabTemplate | null>(null);
     const [deployStudentUUID, setDeployStudentUUID] = useState<string>('');
@@ -475,364 +476,147 @@ export function TeacherView({
             {onTabChange && (
                 <div className="page-head">
                     <div>
-                        <h1>{{ labs: 'Laboratoře', classes: 'Třídy', students: 'Studenti', templates: 'Šablony', fleet: 'Cluster a uzly', audit: 'Záznam aktivit' }[activeTab]}</h1>
+                        <h1>{{ labs: 'Laboratoře', classes: 'Třídy a studenti', templates: 'Šablony', audit: 'Záznam aktivit' }[activeTab]}</h1>
                         <p>{{
                             labs: 'Scénáře, které můžete nasadit studentům, a laboratoře, které právě běží.',
-                            classes: 'Skupiny studentů. Import ze seznamu a nasazení laboratoře celé třídě najednou.',
-                            students: 'Účty studentů, jejich stroje a nasazené laboratoře.',
+                            classes: 'Účty studentů a třídy. Import ze seznamu, nasazení laboratoře celé třídě.',
                             templates: 'Základní obrazy, ze kterých se klonují stroje a laboratoře.',
-                            fleet: 'Uzly Proxmoxu a všechny stroje napříč clusterem.',
                             audit: 'Kdo co kdy udělal: přihlášení, práce se stroji a sítěmi, konzole a zásahy učitelů.',
                         }[activeTab]}</p>
                     </div>
                 </div>
             )}
 
-            {!onTabChange && <div className="nav-tabs">
-                <button 
-                    className={`nav-tab-btn ${activeTab === 'labs' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('labs')}
-                >
-                    Laboratoře a scénáře ({labTemplates.length})
-                </button>
-                <button 
-                    className={`nav-tab-btn ${activeTab === 'templates' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('templates')}
-                >
-                    Správce šablon ({templates.length})
-                </button>
-                <button 
-                    className={`nav-tab-btn ${activeTab === 'fleet' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('fleet')}
-                >
-                    Cluster a uzly ({nodes.length})
-                </button>
-                <button 
-                    className={`nav-tab-btn ${activeTab === 'students' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('students')}
-                >
-                    Třída a studenti ({students.length})
-                </button>
-            </div>}
 
             {activeTab === 'labs' && (
-                <div>
-                    <div className="stats-banner">
-                        <div className="stat-box">
-                            <span className="stat-value">{labTemplates.length}</span>
-                            <span className="stat-label">Výukových scénářů</span>
-                        </div>
-                        <div className="stat-box">
-                            <span className="stat-value">{labInstances.length}</span>
-                            <span className="stat-label">Aktivních instancí</span>
-                        </div>
-                        <div className="stat-box">
-                            <span className="stat-value" style={{ color: 'var(--success-color)' }}>{runningInstancesCount}</span>
-                            <span className="stat-label">Běžících laboratoří</span>
-                        </div>
-                        <div className="stat-box">
-                            <span className="stat-value">{students.length}</span>
-                            <span className="stat-label">Zapsaných studentů</span>
-                        </div>
-                    </div>
-
-                    <div className="card" style={{ marginBottom: '20px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '12px' }}>
-                            <div>
-                                <h3 style={{ margin: 0 }}>Knihovna výukových scénářů</h3>
-                                <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-                                    Standardizované laboratorní topologie s automatickým rozmístěním na uzly a VLAN propojením
-                                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                    {labInstances.length > 0 && (
+                        <section>
+                            <div className="section-head">
+                                <h2>Nasazené laboratoře</h2>
+                                <span className="text-muted">{runningInstancesCount} běží z {labInstances.length}</span>
+                                {labInstances.length > 8 && (
+                                    <input
+                                        type="search"
+                                        className="search-input"
+                                        style={{ marginLeft: 'auto', maxWidth: 280 }}
+                                        placeholder="Hledat laboratoř nebo studenta"
+                                        value={instanceSearch}
+                                        onChange={e => setInstanceSearch(e.target.value)}
+                                    />
+                                )}
                             </div>
-                            <div style={{ display: 'flex', gap: '8px' }}>
-                                <button 
-                                    className="btn btn-primary btn-sm"
-                                    onClick={() => setIsCreateLabOpen(true)}
-                                >
-                                    + Vytvořit nový scénář
-                                </button>
-                                <button 
-                                    className="btn btn-secondary btn-sm" 
-                                    onClick={fetchLabs}
-                                    disabled={isLoading}
-                                >
-                                    {isLoading ? 'Obnovování...' : 'Obnovit'}
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="filter-bar">
-                            <input 
-                                type="text"
-                                className="search-input"
-                                placeholder="Hledat scénář podle názvu, popisu nebo stroje..."
-                                value={labTemplateSearch}
-                                onChange={e => setLabTemplateSearch(e.target.value)}
-                            />
-                            {categories.length > 0 && (
-                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                                    <button 
-                                        className={`btn btn-sm ${selectedCategory === 'all' ? 'btn-secondary is-selected' : 'btn-secondary'}`}
-                                        onClick={() => setSelectedCategory('all')}
-                                    >
-                                        Všechny kategorie
-                                    </button>
-                                    {categories.map(cat => (
-                                        <button 
-                                            key={cat}
-                                            className={`btn btn-sm ${selectedCategory === cat ? 'btn-secondary is-selected' : 'btn-secondary'}`}
-                                            onClick={() => setSelectedCategory(cat)}
-                                        >
-                                            {cat}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '16px' }}>
-                            {filteredTemplates.map(lab => (
-                                <div 
-                                    key={lab.id}
-                                    className="node-card"
-                                    style={{
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        justifyContent: 'space-between'
-                                    }}
-                                >
-                                    <div>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                                            <strong style={{ fontSize: '16px', color: 'var(--text-main)' }}>{lab.name}</strong>
-                                            <span className="mono-tag" style={{ textTransform: 'none', color: 'var(--warning-text)', fontWeight: 600 }}>
-                                                {({ easy: 'Snadná', medium: 'Střední', hard: 'Náročná' } as Record<string, string>)[(lab.difficulty || '').toLowerCase()] || lab.difficulty}
-                                            </span>
-                                        </div>
-
-                                        <div style={{ fontSize: '12px', color: 'var(--primary-color)', fontWeight: 600, marginBottom: '8px' }}>
-                                            {lab.category}
-                                        </div>
-
-                                        <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '0 0 14px 0', lineHeight: 1.4 }}>
-                                            {lab.description}
-                                        </p>
-
-                                        <div style={{ marginBottom: '12px' }}>
-                                            <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'none', marginBottom: '6px' }}>
-                                                Stroje v topologii ({lab.vms?.length || 0})
-                                            </div>
-                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                                                {lab.vms?.map((vm, i) => (
-                                                    <span key={i} className="mono-tag" style={{ color: 'var(--primary-color)', fontSize: '12px', padding: '3px 8px' }}>
-                                                        {vm.name} {vm.ram_mb ? `(${vm.ram_mb} MB)` : ''}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        {lab.networks && lab.networks.length > 0 && (
-                                            <div style={{ marginBottom: '14px' }}>
-                                                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'none', marginBottom: '6px' }}>
-                                                    Spoje a segmenty ({lab.networks.length}):
-                                                </div>
-                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                                                    {lab.networks.map((net, i) => (
-                                                        <span key={i} className="mono-tag" style={{ fontSize: '12px', padding: '3px 8px' }}>
-                                                            {net.label || `${net.from_vm} <-> ${net.to_vm}`}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            </div>
+                            <div className="table-container">
+                                <table className="vm-table simple">
+                                    <thead>
+                                        <tr>
+                                            <th>Laboratoř</th>
+                                            <th>Student</th>
+                                            <th>Stroje</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredInstances.map(inst => {
+                                            const running = inst.status === 'running';
+                                            return (
+                                                <tr key={inst.id}>
+                                                    <td>
+                                                        <div className="vm-cell">
+                                                            <span className={`led${running ? ' on' : ''}`} />
+                                                            <div>
+                                                                <div className="vm-name">{inst.lab_name}</div>
+                                                                <div className="vm-sub">{running ? 'Běží' : 'Zastaveno'}</div>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td>{inst.owner_email || <span className="text-muted">učitel</span>}</td>
+                                                    <td className="text-muted" style={{ fontSize: 13 }}>
+                                                        {(inst.vms || []).map(v => v.template_vm_name || v.name).join(', ')}
+                                                    </td>
+                                                    <td>
+                                                        <div className="row-actions">
+                                                            {running ? (
+                                                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleStopInstance(inst.id)}>Zastavit</button>
+                                                            ) : (
+                                                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleStartInstance(inst.id)}>Spustit</button>
+                                                            )}
+                                                            <RowMenu items={[
+                                                                { label: 'Topologie', onClick: () => handleOpenInstanceTopology(inst) },
+                                                                ...(inst.vms || []).map(v => ({ label: `Konzole: ${v.template_vm_name || v.name}`, onClick: () => handleOpenVMConsole(v.vmid) })),
+                                                                { divider: true as const },
+                                                                { label: 'Smazat laboratoř', danger: true, onClick: () => confirmDeleteInstance(inst.id) },
+                                                            ]} />
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                        {filteredInstances.length === 0 && (
+                                            <tr><td colSpan={4} className="text-center text-muted" style={{ padding: 20 }}>Nic neodpovídá hledání.</td></tr>
                                         )}
-                                    </div>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    )}
 
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '14px', borderTop: '1px solid var(--border-subtle)', paddingTop: '12px' }}>
-                                        <button 
-                                            className="btn btn-primary btn-sm"
-                                            onClick={() => setDeployingLab(lab)}
-                                        >
-                                            Nasadit scénář
-                                        </button>
-                                        <button 
-                                            className="btn btn-danger btn-sm"
-                                            onClick={() => confirmDeleteTemplate(lab.id, lab.name)}
-                                        >
-                                            Smazat
-                                        </button>
-                                    </div>
-                                </div>
-                            ))}
-
-                            {filteredTemplates.length === 0 && (
-                                <div style={{ gridColumn: '1 / -1', textAlign: 'center', color: 'var(--text-muted)', padding: '36px' }}>
-                                    {labTemplates.length === 0 
-                                        ? 'Nebyly nalezeny žádné návrhy laboratoří. Vytvořte nový návrh výše.' 
-                                        : 'Žádné scénáře neodpovídají zadanému filtru.'}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="card">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
-                            <h3 style={{ margin: 0 }}>Aktivní nasazené laboratoře ({filteredInstances.length})</h3>
-                            <button 
-                                className="btn btn-secondary btn-sm"
-                                onClick={fetchLabs}
-                                disabled={isLoading}
-                            >
-                                Obnovit instance
+                    <section>
+                        <div className="section-head">
+                            <h2>Scénáře</h2>
+                            <button type="button" className="btn btn-secondary btn-sm" style={{ marginLeft: 'auto' }} onClick={() => setIsCreateLabOpen(true)}>
+                                Nový scénář
                             </button>
                         </div>
-
-                        <div className="filter-bar">
-                            <input 
-                                type="text"
-                                className="search-input"
-                                placeholder="Hledat instanci podle scénáře, studenta, ID nebo stroje..."
-                                value={instanceSearch}
-                                onChange={e => setInstanceSearch(e.target.value)}
-                            />
-                            <div style={{ display: 'flex', gap: '6px' }}>
-                                <button 
-                                    className={`btn btn-sm ${instanceStatusFilter === 'all' ? 'btn-secondary is-selected' : 'btn-secondary'}`}
-                                    onClick={() => setInstanceStatusFilter('all')}
-                                >
-                                    Vše
-                                </button>
-                                <button 
-                                    className={`btn btn-sm ${instanceStatusFilter === 'running' ? 'btn-secondary is-selected' : 'btn-secondary'}`}
-                                    onClick={() => setInstanceStatusFilter('running')}
-                                >
-                                    Běží ({runningInstancesCount})
-                                </button>
-                                <button 
-                                    className={`btn btn-sm ${instanceStatusFilter === 'stopped' ? 'btn-secondary is-selected' : 'btn-secondary'}`}
-                                    onClick={() => setInstanceStatusFilter('stopped')}
-                                >
-                                    Zastaveno ({labInstances.length - runningInstancesCount})
-                                </button>
+                        {labTemplates.length > 8 && (
+                            <div className="list-toolbar">
+                                <input
+                                    type="search"
+                                    className="search-input"
+                                    placeholder="Hledat scénář"
+                                    value={labTemplateSearch}
+                                    onChange={e => setLabTemplateSearch(e.target.value)}
+                                />
                             </div>
-                        </div>
-
+                        )}
                         <div className="table-container">
-                            <table className="vm-table">
-                                <thead>
-                                    <tr>
-                                        <th>Název laboratoře</th>
-                                        <th>ID instance</th>
-                                        <th>Student / Vlastník</th>
-                                        <th>Stav</th>
-                                        <th>Nasazené stroje</th>
-                                        <th>Akce</th>
-                                    </tr>
-                                </thead>
+                            <table className="vm-table simple">
                                 <tbody>
-                                    {filteredInstances.map(inst => (
-                                        <tr key={inst.id}>
-                                            <td className="fw-500">{inst.lab_name}</td>
-                                            <td style={{ fontFamily: 'monospace', fontSize: '11px', color: 'var(--text-muted)' }}>
-                                                {inst.id}
-                                            </td>
-                                            <td style={{ fontSize: '12px' }}>
-                                                {inst.owner_email ? (
-                                                    <span style={{ fontWeight: 500 }}>{inst.owner_email}</span>
-                                                ) : inst.owner_uuid ? (
-                                                    <span style={{ fontFamily: 'monospace' }}>{inst.owner_uuid.slice(0, 8)}...</span>
-                                                ) : (
-                                                    <span className="mono-tag" style={{ color: 'var(--primary-color)' }}>Učitel</span>
-                                                )}
-                                            </td>
+                                    {filteredTemplates.map(lab => (
+                                        <tr key={lab.id}>
                                             <td>
-                                                <span className={`status-badge ${inst.status === 'running' ? 'status-running' : 'status-stopped'}`}>
-                                                    {inst.status === 'running' ? 'Běží' : 'Připraveno'}
-                                                </span>
-                                            </td>
-                                            <td>
-                                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                                                    {inst.vms?.map(v => {
-                                                        const matchedVm = vms.find(x => x.id === v.vmid);
-                                                        const isVmRunning = matchedVm?.status === 'running';
-                                                        return (
-                                                            <button 
-                                                                key={v.vmid}
-                                                                type="button"
-                                                                onClick={() => handleOpenVMConsole(v.vmid)}
-                                                                title={`Kliknutím otevřete konzoli (${v.name}, VMID: ${v.vmid})`}
-                                                                style={{ 
-                                                                    fontSize: '11px', 
-                                                                    padding: '3px 8px', 
-                                                                    background: isVmRunning ? 'rgba(74, 222, 128, 0.15)' : 'var(--badge-bg)', 
-                                                                    border: isVmRunning ? '1px solid rgba(74, 222, 128, 0.4)' : '1px solid var(--border-color)',
-                                                                    borderRadius: '4px',
-                                                                    fontFamily: 'monospace',
-                                                                    cursor: 'pointer',
-                                                                    color: isVmRunning ? 'var(--success-color)' : 'var(--text-main)',
-                                                                    display: 'inline-flex',
-                                                                    alignItems: 'center',
-                                                                    gap: '4px'
-                                                                }}
-                                                            >
-                                                                <span style={{ 
-                                                                    width: '6px', 
-                                                                    height: '6px', 
-                                                                    borderRadius: '50%', 
-                                                                    backgroundColor: isVmRunning ? 'var(--success-color)' : 'var(--danger-color)',
-                                                                    display: 'inline-block' 
-                                                                }}></span>
-                                                                {v.name} ({v.vmid})
-                                                            </button>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                                                    {inst.status !== 'running' ? (
-                                                        <button 
-                                                            className="btn btn-success btn-sm"
-                                                            onClick={() => handleStartInstance(inst.id)}
-                                                        >
-                                                            Spustit
-                                                        </button>
-                                                    ) : (
-                                                        <button 
-                                                            className="btn btn-warning btn-sm"
-                                                            onClick={() => handleStopInstance(inst.id)}
-                                                        >
-                                                            Zastavit
-                                                        </button>
+                                                <div className="vm-name">
+                                                    {lab.name}
+                                                    {lab.difficulty && (
+                                                        <span className="tag kind">
+                                                            {({ easy: 'snadná', medium: 'střední', hard: 'náročná' } as Record<string, string>)[(lab.difficulty || '').toLowerCase()] || lab.difficulty}
+                                                        </span>
                                                     )}
-                                                    <button 
-                                                        className="btn btn-secondary btn-sm"
-                                                        onClick={() => handleOpenInstanceTopology(inst)}
-                                                        title="Zobrazit propojení a síťovou topologii této instance"
-                                                    >
-                                                        Topologie
-                                                    </button>
-                                                    <button 
-                                                        className="btn btn-danger btn-sm"
-                                                        onClick={() => confirmDeleteInstance(inst.id)}
-                                                    >
-                                                        Smazat
-                                                    </button>
+                                                </div>
+                                                <div className="vm-sub lab-desc">{lab.description}</div>
+                                            </td>
+                                            <td className="text-muted" style={{ whiteSpace: 'nowrap', fontSize: 13 }}>
+                                                {lab.vms?.length || 0} {(lab.vms?.length || 0) === 1 ? 'stroj' : (lab.vms?.length || 0) < 5 ? 'stroje' : 'strojů'}
+                                            </td>
+                                            <td>
+                                                <div className="row-actions">
+                                                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setDeployingLab(lab)}>Nasadit</button>
+                                                    <RowMenu items={[
+                                                        { label: 'Smazat scénář', danger: true, onClick: () => confirmDeleteTemplate(lab.id, lab.name) },
+                                                    ]} />
                                                 </div>
                                             </td>
                                         </tr>
                                     ))}
-                                    {filteredInstances.length === 0 && (
-                                        <tr>
-                                            <td colSpan={6} className="text-center text-muted" style={{ padding: '24px' }}>
-                                                {labInstances.length === 0
-                                                    ? 'Zatím neběží žádné laboratorní instance. Pro testování nasaďte scénář výše.'
-                                                    : 'Žádné aktivní instance neodpovídají zadanému filtru.'}
-                                            </td>
-                                        </tr>
+                                    {filteredTemplates.length === 0 && (
+                                        <tr><td colSpan={3} className="text-center text-muted" style={{ padding: 24 }}>
+                                            {labTemplates.length === 0 ? 'Zatím žádné scénáře.' : 'Nic neodpovídá hledání.'}
+                                        </td></tr>
                                     )}
                                 </tbody>
                             </table>
                         </div>
-                    </div>
+                    </section>
                 </div>
             )}
 
@@ -847,20 +631,6 @@ export function TeacherView({
                 />
             )}
 
-            {activeTab === 'fleet' && (
-                <FleetNodesView 
-                    nodes={nodes}
-                    token={token}
-                    onMessage={onMessage}
-                    onRefreshNodes={onRefreshNodes}
-                    onStartVM={onStartVM}
-                    onStopVM={onStopVM}
-                    onDeleteVM={onDeleteVM}
-                    onOpenConsole={onOpenConsole}
-                    initialStudentFilter={fleetFilterQuery}
-                    onClearStudentFilter={() => setFleetFilterQuery('')}
-                />
-            )}
 
             {activeTab === 'audit' && <AuditLogView onMessage={onMessage} />}
 
@@ -870,6 +640,13 @@ export function TeacherView({
                     onMessage={onMessage}
                     onStudentsChanged={fetchLabs}
                     onClassesChanged={setClasses}
+                    token={token}
+                    onViewStudentVMs={(email: string) => onViewStudentVMs?.(email)}
+                    onDeployLabForStudent={(studentUuid: string) => {
+                        setDeployStudentUUID(studentUuid);
+                        setActiveTab('labs');
+                        if (labTemplates.length > 0) setDeployingLab(labTemplates[0]);
+                    }}
                     onDeployLabForClass={(cls: SchoolClass) => {
                         setDeployStudentUUID(`class:${cls.id}`);
                         setActiveTab('labs');
@@ -882,23 +659,6 @@ export function TeacherView({
                 />
             )}
 
-            {activeTab === 'students' && (
-                <StudentsManager 
-                    token={token}
-                    onMessage={onMessage}
-                    onViewStudentVMs={(email: string) => {
-                        setFleetFilterQuery(email);
-                        setActiveTab('fleet');
-                    }}
-                    onDeployLabForStudent={(studentUuid: string) => {
-                        setDeployStudentUUID(studentUuid);
-                        setActiveTab('labs');
-                        if (labTemplates.length > 0) {
-                            setDeployingLab(labTemplates[0]);
-                        }
-                    }}
-                />
-            )}
         </div>
     );
 }

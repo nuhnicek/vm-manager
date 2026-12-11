@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../api';
 import { TeacherStudentInfo } from '../types';
+import { StudentsManager } from './StudentsManager';
 
 export interface SchoolClass {
     id: string;
@@ -25,7 +26,12 @@ interface ClassesViewProps {
     /** Keeps the parent's class list (deploy dialog targets) in sync. */
     onClassesChanged?: (classes: SchoolClass[]) => void;
     onDeployLabForClass: (cls: SchoolClass) => void;
+    token: string;
+    onDeployLabForStudent: (uuid: string) => void;
+    onViewStudentVMs: (email: string) => void;
 }
+
+const ALL = '__all__';
 
 const REASONS: Record<string, string> = {
     'not a valid e-mail address': 'neplatná e-mailová adresa',
@@ -60,7 +66,7 @@ function downloadCredentials(className: string, rows: { email: string; password:
     URL.revokeObjectURL(url);
 }
 
-export function ClassesView({ students, onMessage, onStudentsChanged, onClassesChanged, onDeployLabForClass }: ClassesViewProps) {
+export function ClassesView({ students, onMessage, onStudentsChanged, onClassesChanged, onDeployLabForClass, token, onDeployLabForStudent, onViewStudentVMs }: ClassesViewProps) {
     const [classes, setClasses] = useState<SchoolClass[]>([]);
     const [selectedId, setSelectedId] = useState<string>('');
     const [loading, setLoading] = useState(false);
@@ -72,6 +78,7 @@ export function ClassesView({ students, onMessage, onStudentsChanged, onClassesC
     const [importing, setImporting] = useState(false);
     const [importResult, setImportResult] = useState<ImportResult | null>(null);
     const [confirmDelete, setConfirmDelete] = useState(false);
+    const [showImport, setShowImport] = useState(false);
 
     const callbacks = useRef({ onMessage, onClassesChanged });
     callbacks.current = { onMessage, onClassesChanged };
@@ -84,7 +91,7 @@ export function ClassesView({ students, onMessage, onStudentsChanged, onClassesC
             const data: SchoolClass[] = await resp.json();
             setClasses(data);
             callbacks.current.onClassesChanged?.(data);
-            setSelectedId(prev => (prev && data.some(c => c.id === prev) ? prev : data[0]?.id || ''));
+            setSelectedId(prev => (prev === ALL || (prev && data.some(c => c.id === prev)) ? prev : data[0]?.id || ALL));
         } catch (e: any) {
             callbacks.current.onMessage(`Nepodařilo se načíst třídy: ${e.message || e}`);
         } finally {
@@ -112,6 +119,7 @@ export function ClassesView({ students, onMessage, onStudentsChanged, onClassesC
         setCsv('');
         setAddUuid('');
         setConfirmDelete(false);
+        setShowImport(false);
     }, [selectedId]);
 
     const send = async (path: string, method: string, body?: unknown): Promise<any> => {
@@ -154,7 +162,7 @@ export function ClassesView({ students, onMessage, onStudentsChanged, onClassesC
         try {
             await send(`/teacher/classes/${selected.id}`, 'DELETE');
             onMessage(`Třída ${selected.name} byla smazána. Účty studentů zůstaly zachovány.`);
-            setSelectedId('');
+            setSelectedId(ALL);
             load();
         } catch (err: any) {
             onMessage(`Smazání třídy selhalo: ${err.message}`);
@@ -214,14 +222,17 @@ export function ClassesView({ students, onMessage, onStudentsChanged, onClassesC
     return (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 280px) 1fr', gap: 16, alignItems: 'start' }}>
             <div className="card" style={{ padding: 12 }}>
-                <form onSubmit={createClass} style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-                    <input type="text" placeholder="Nová třída, např. IT3A" value={newName} onChange={e => setNewName(e.target.value)} maxLength={80} />
-                    <button type="submit" className="btn btn-primary btn-sm" disabled={!newName.trim()}>Vytvořit</button>
-                </form>
-                {classes.length === 0 && !loading && (
-                    <p className="text-muted" style={{ fontSize: 13, margin: '8px 4px' }}>Zatím žádné třídy. Vytvořte první a naimportujte do ní studenty ze seznamu.</p>
-                )}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <button
+                        type="button"
+                        className={`sidebar-link${selectedId === ALL ? ' active' : ''}`}
+                        onClick={() => setSelectedId(ALL)}
+                        style={{ justifyContent: 'space-between' }}
+                    >
+                        <span>Všechny účty</span>
+                        <span className="text-muted" style={{ fontSize: 12 }}>{students.length}</span>
+                    </button>
+                    {classes.length > 0 && <div className="row-menu-divider" style={{ margin: '6px 0' }} />}
                     {classes.map(c => (
                         <button
                             key={c.id}
@@ -235,9 +246,21 @@ export function ClassesView({ students, onMessage, onStudentsChanged, onClassesC
                         </button>
                     ))}
                 </div>
+                <form onSubmit={createClass} style={{ display: 'flex', gap: 6, marginTop: 12 }}>
+                    <input type="text" placeholder="Nová třída, např. IT3A" value={newName} onChange={e => setNewName(e.target.value)} maxLength={80} />
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={!newName.trim()}>Vytvořit</button>
+                </form>
             </div>
 
-            {selected ? (
+            {selectedId === ALL ? (
+                <StudentsManager
+                    token={token}
+                    onMessage={onMessage}
+                    onChanged={onStudentsChanged}
+                    onDeployLabForStudent={onDeployLabForStudent}
+                    onViewStudentVMs={onViewStudentVMs}
+                />
+            ) : selected ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                     <div className="card">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
@@ -308,6 +331,11 @@ export function ClassesView({ students, onMessage, onStudentsChanged, onClassesC
                         </div>
                     </div>
 
+                    {!(showImport || members.length === 0 || importResult) ? (
+                        <div>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowImport(true)}>Importovat studenty ze seznamu…</button>
+                        </div>
+                    ) : (
                     <div className="card">
                         <h3 style={{ marginTop: 0, fontSize: 16 }}>Import studentů ze seznamu</h3>
                         <p className="text-muted" style={{ fontSize: 13, marginTop: 4 }}>
@@ -377,6 +405,7 @@ export function ClassesView({ students, onMessage, onStudentsChanged, onClassesC
                             </div>
                         )}
                     </div>
+                    )}
                 </div>
             ) : (
                 <div className="card text-muted" style={{ padding: 32, textAlign: 'center' }}>

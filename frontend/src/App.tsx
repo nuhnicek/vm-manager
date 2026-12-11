@@ -14,11 +14,8 @@ import { VMTable } from './components/VMTable';
 import { NetworkingModal } from './components/NetworkingModal';
 import { NetworkTopologyModal } from './components/NetworkTopologyModal';
 import { ConfirmModal } from './components/ConfirmModal';
-import { NodesCard, ProxmoxNode } from './components/NodesCard';
+import { ProxmoxNode } from './types';
 import { TeacherView } from './components/TeacherView';
-import { Project } from './types';
-import { ProjectModal } from './components/ProjectModal';
-import { AssignProjectVMsModal } from './components/AssignProjectVMsModal';
 import { SetIPModal } from './components/SetIPModal';
 import { CatalogModal } from './components/CatalogModal';
 import { UpdateModal } from './components/UpdateModal';
@@ -48,15 +45,12 @@ function App() {
 
     const [nodes, setNodes] = useState<ProxmoxNode[]>([]);
     const [selectedNode, setSelectedNode] = useState<string>('');
+    const [ownerEmails, setOwnerEmails] = useState<Record<string, string>>({});
+    const [vmQuery, setVmQuery] = useState('');
 
     const [vms, setVms] = useState<main.VM[]>([]);
     const [templates, setTemplates] = useState<main.Template[]>([]);
-    const [projects, setProjects] = useState<Project[]>([]);
-    const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
     const [isCreateVMModalOpen, setIsCreateVMModalOpen] = useState(false);
-    const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
-    const [editingProject, setEditingProject] = useState<Project | null>(null);
-    const [managingVMsProject, setManagingVMsProject] = useState<Project | null>(null);
     const [settingIPVM, setSettingIPVM] = useState<main.VM | null>(null);
     const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
 
@@ -209,7 +203,6 @@ function App() {
                         }
                         await fetchVMs(savedToken);
                         await fetchTemplates(savedToken);
-                        await fetchProjects(savedToken);
                         if (savedRole === 'teacher') {
                             await fetchNodes(savedToken);
                         }
@@ -312,25 +305,40 @@ function App() {
         }
     };
 
-    const fetchProjects = async (tokenOverride?: string) => {
-        const token = tokenOverride || authToken || localStorage.getItem('vm_manager_token') || '';
-        if (!token) return;
-        try {
-            const resp = await apiFetch('/projects', {
-                headers: { 'Authorization': token }
-            });
-            if (resp && resp.ok) {
-                const data = await resp.json();
-                setProjects(data || []);
-            }
-        } catch (err) {
-            console.error('Failed to fetch projects:', err);
-        }
+    // Teachers see every machine; show the owner's e-mail instead of a UUID.
+    useEffect(() => {
+        if (userRole !== 'teacher' || !authToken) return;
+        apiFetch('/teacher/students')
+            .then(r => (r.ok ? r.json() : []))
+            .then((list: { uuid: string; email: string }[]) => setOwnerEmails(Object.fromEntries((list || []).map(u => [u.uuid, u.email]))))
+            .catch(() => {});
+    }, [userRole, authToken]);
+
+    const handleStopAll = () => {
+        const running = vms.filter(v => /run/i.test(v.status || '')).length;
+        setConfirmDialog({
+            isOpen: true,
+            message: `Zastavit všech ${running} běžících strojů v celém clusteru, včetně strojů studentů?`,
+            onConfirm: async () => {
+                setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                try {
+                    const resp = await apiFetch('/teacher/vms/bulk-action', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'stop_all' }),
+                    });
+                    if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).error || `HTTP ${resp.status}`);
+                    setMessage('Všechny běžící stroje se zastavují.');
+                    triggerRefetch();
+                } catch (err: any) {
+                    setMessage(`Chyba: hromadné zastavení selhalo: ${err.message}`);
+                }
+            },
+        });
     };
 
     const refreshAll = (silent: boolean = false) => {
         fetchVMs(undefined, silent);
-        fetchProjects();
         if (userRole === 'teacher') {
             fetchNodes();
         }
@@ -375,7 +383,6 @@ function App() {
         setIsAuthenticated(true);
         await fetchVMs(token);
         await fetchTemplates(token);
-        await fetchProjects(token);
         if (role === 'teacher') {
             await fetchNodes(token);
         }
@@ -402,8 +409,7 @@ function App() {
         setMessage('');
         setVms([]);
         setTemplates([]);
-        setProjects([]);
-        setSelectedProjectId('all');
+        setOwnerEmails({});
         setNodes([]);
         setSelectedNode('');
         setSection('vms');
@@ -557,89 +563,6 @@ function App() {
         }
     };
 
-    const handleCreateOrUpdateProject = async (name: string, description: string, color: string) => {
-        const isEditing = editingProject !== null;
-        const endpoint = isEditing ? `/projects/${editingProject.id}` : '/projects';
-        const method = isEditing ? 'PUT' : 'POST';
-
-        const resp = await apiFetch(endpoint, {
-            method,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, description, color })
-        });
-
-        if (!resp || !resp.ok) {
-            const errData = await resp?.json().catch(() => ({}));
-            throw new Error(errData?.error || 'Uložení projektu selhalo');
-        }
-
-        const savedProj = await resp.json();
-        setMessage(`Projekt "${savedProj.name}" byl úspěšně ${isEditing ? 'upraven' : 'vytvořen'}`);
-        triggerRefetch();
-    };
-
-    const handleDeleteProject = (project: Project) => {
-        setConfirmDialog({
-            isOpen: true,
-            message: `Opravdu chcete smazat projekt "${project.name}"? Virtuální stroje v něm přiřazené zůstanou zachovány (budou přesunuty do "Bez projektu").`,
-            onConfirm: async () => {
-                setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-                try {
-                    const resp = await apiFetch(`/projects/${project.id}`, {
-                        method: 'DELETE'
-                    });
-                    if (resp && resp.ok) {
-                        setMessage(`Projekt "${project.name}" byl odstraněn`);
-                        if (selectedProjectId === project.id) {
-                            setSelectedProjectId('all');
-                        }
-                        triggerRefetch();
-                    } else {
-                        const errData = await resp?.json().catch(() => ({}));
-                        throw new Error(errData?.error || 'Smazání projektu selhalo');
-                    }
-                } catch (err: any) {
-                    setMessage(`Chyba při mazání projektu: ${err?.message || err}`);
-                }
-            }
-        });
-    };
-
-    const handleAssignVMToProject = async (vmId: number, projectId: string) => {
-        try {
-            const resp = await apiFetch(`/vms/${vmId}/project`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ project_id: projectId })
-            });
-            if (!resp || !resp.ok) {
-                const errData = await resp?.json().catch(() => ({}));
-                throw new Error(errData?.error || 'Přiřazení projektu selhalo');
-            }
-            setMessage('Přiřazení projektu bylo aktualizováno');
-            triggerRefetch();
-        } catch (err: any) {
-            setMessage(`Chyba: ${err?.message || err}`);
-        }
-    };
-
-    const handleSetProjectVMs = async (projectId: string, vmIds: number[]) => {
-        try {
-            const resp = await apiFetch(`/projects/${projectId}/vms`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ vm_ids: vmIds })
-            });
-            if (!resp || !resp.ok) {
-                const errData = await resp?.json().catch(() => ({}));
-                throw new Error(errData?.error || 'Uložení strojů v projektu selhalo');
-            }
-            setMessage('Stroje v projektu byly úspěšně aktualizovány');
-            triggerRefetch();
-        } catch (err: any) {
-            setMessage(`Chyba: ${err?.message || err}`);
-        }
-    };
 
     const handleAddNIC = async () => {
         if (!managingConnectionsVM) return;
@@ -941,29 +864,9 @@ function App() {
                 isOpen={isCreateVMModalOpen}
                 templates={templates}
                 nodes={nodes}
-                projects={projects}
-                selectedProjectId={selectedProjectId}
                 onCreateVM={handleCreateVM}
                 onClose={() => setIsCreateVMModalOpen(false)}
                 userRole={userRole}
-            />
-
-            <ProjectModal 
-                isOpen={isProjectModalOpen}
-                project={editingProject}
-                onClose={() => {
-                    setIsProjectModalOpen(false);
-                    setEditingProject(null);
-                }}
-                onSave={handleCreateOrUpdateProject}
-            />
-
-            <AssignProjectVMsModal 
-                isOpen={managingVMsProject !== null}
-                project={managingVMsProject}
-                allVMs={vms}
-                onClose={() => setManagingVMsProject(null)}
-                onSaveVMs={handleSetProjectVMs}
             />
 
             <NetworkingModal 
@@ -987,9 +890,7 @@ function App() {
 
             <CatalogModal 
                 isOpen={isCatalogModalOpen}
-                projects={projects}
                 nodes={nodes}
-                selectedProjectId={selectedProjectId}
                 onClose={() => setIsCatalogModalOpen(false)}
                 onSuccess={triggerRefetch}
                 userRole={userRole}
@@ -1039,49 +940,32 @@ function App() {
                     onOpenConsole={handleOpenConsole}
                     activeTab={section as Exclude<AppSection, 'vms'>}
                     onTabChange={setSection}
+                    onViewStudentVMs={(email) => { setVmQuery(email); setSection('vms'); }}
                 />
             ) : (
                 <>
 
-                    <VMTable 
+                    <VMTable
                         vms={filteredVMs}
-                        projects={projects}
-                        selectedProjectId={selectedProjectId}
                         userRole={userRole}
-                        isRefreshing={isRefreshing}
-                        onRefresh={() => refreshAll()}
+                        ownerEmails={ownerEmails}
+                        nodeNames={userRole === 'teacher' ? nodes.map(n => n.name) : []}
+                        selectedNode={selectedNode}
+                        onSelectNode={setSelectedNode}
+                        onStopAll={userRole === 'teacher' ? handleStopAll : undefined}
                         onCreateVMClick={() => setIsCreateVMModalOpen(true)}
+                        onOpenCatalogClick={() => setIsCatalogModalOpen(true)}
                         onStartVM={handleStartVM}
                         onStopVM={handleStopVM}
                         onOpenConsole={handleOpenConsole}
                         onManageNetworking={(vm) => setManagingConnectionsVM(vm)}
                         onDeleteVM={handleDeleteVM}
-                        onSelectProject={setSelectedProjectId}
-                        onCreateProjectClick={() => {
-                            setEditingProject(null);
-                            setIsProjectModalOpen(true);
-                        }}
-                        onEditProjectClick={(p) => {
-                            setEditingProject(p);
-                            setIsProjectModalOpen(true);
-                        }}
-                        onDeleteProjectClick={handleDeleteProject}
-                        onManageProjectVMsClick={(p) => setManagingVMsProject(p)}
-                        onAssignVMProject={handleAssignVMToProject}
                         onSetIPClick={(vm) => setSettingIPVM(vm)}
-                        onOpenCatalogClick={() => setIsCatalogModalOpen(true)}
                         onConnectLabNetwork={(vm) => handleConnectLabNetwork(vm)}
                         onDisconnectLabNetwork={(vm) => handleDisconnectLabNetwork(vm)}
                         pendingActions={pendingVMActions}
-                        headerSlot={userRole === 'teacher' ? (
-                            <NodesCard 
-                                nodes={nodes}
-                                isRefreshing={isRefreshing}
-                                onRefresh={() => fetchNodes()}
-                                selectedNode={selectedNode}
-                                onSelectNode={setSelectedNode}
-                            />
-                        ) : undefined}
+                        query={vmQuery}
+                        onQueryChange={setVmQuery}
                     />
                 </>
             )}

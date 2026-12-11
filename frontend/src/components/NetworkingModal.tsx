@@ -149,193 +149,92 @@ export function NetworkingModal({
     return (
         <div className="modal-overlay" onClick={onClose}>
             <div className="modal-content" style={{ maxWidth: '750px', width: '100%' }} onClick={e => e.stopPropagation()}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                    <h4 style={{ margin: 0 }}>Správa sítě pro {vm.name}</h4>
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        {hasInternet ? (
-                            onDisconnectLabNetwork && (
-                                <button
-                                    type="button"
-                                    className="btn btn-sm btn-secondary"
-                                    onClick={handleDisconnectLabClick}
-                                    disabled={Boolean(actionLoading)}
-                                    title="Odpojit stroj od laboratorní sítě (Internet)"
-                                >
-                                    {actionLoading === 'lab_disconnect' && <span className="btn-spinner" />}
-                                    {actionLoading === 'lab_disconnect' ? 'Odpojování...' : 'Odpojit od Internetu (Lab síť)'}
-                                </button>
-                            )
-                        ) : Boolean((vm as any).is_vulnerable) ? (
-                            <span 
-                                style={{ 
-                                    fontSize: '11px', 
-                                    padding: '4px 10px', 
-                                    borderRadius: '4px', 
-                                    border: '1px solid rgba(239, 68, 68, 0.35)', 
-                                    color: '#ef4444', 
-                                    background: 'rgba(239, 68, 68, 0.08)',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    fontWeight: 500
-                                }}
-                                title="Zranitelné stroje nelze z bezpečnostních důvodů připojit k internetu ani laboratorní síti"
-                            >
-                                Izolovaný cíl (bez internetu)
-                            </span>
-                        ) : (
-                            onConnectLabNetwork && (
-                                <button
-                                    type="button"
-                                    className="btn btn-sm btn-primary"
-                                    onClick={handleConnectLabClick}
-                                    disabled={Boolean(actionLoading)}
-                                    title="Připojit stroj k laboratorní síti pro přístup na internet a stahování balíčků"
-                                    style={{ background: '#10b981', borderColor: '#10b981' }}
-                                >
-                                    {actionLoading === 'lab_connect' && <span className="btn-spinner" />}
-                                    {actionLoading === 'lab_connect' ? 'Připojování...' : '+ Připojit k Internetu (Lab síť)'}
-                                </button>
-                            )
-                        )}
-                        <button 
-                            type="button"
-                            className="btn btn-sm btn-success" 
-                            onClick={handleAddNICClick}
-                            disabled={Boolean(actionLoading)}
-                        >
-                            {actionLoading === 'add_nic' && <span className="btn-spinner" />}
-                            {actionLoading === 'add_nic' ? 'Přidávání...' : '+ Přidat síťovou kartu'}
-                        </button>
-                    </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                    <h3 style={{ margin: 0 }}>Síť: {vm.name}</h3>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Zavřít</button>
                 </div>
 
-                <div style={{ marginTop: '1.5rem', marginBottom: '1rem' }}>
-                    <h5>Síťová rozhraní</h5>
-                    {(vm.available_nics || []).length === 0 ? (
-                        <p className="text-muted" style={{ fontSize: '14px' }}>Nejsou nakonfigurována žádná síťová rozhraní.</p>
-                    ) : (
-                        <ul style={{ listStyleType: 'none', padding: 0, margin: 0 }}>
-                            {(vm.available_nics || []).map(nic => {
-                                const netDesc = (vm.networks || []).find(n => n.startsWith(nic + ':'));
-                                const isUntagged = netDesc && !netDesc.includes('tag=');
-                                const isRemoving = actionLoading === 'remove_' + nic;
-                                return (
-                                    <li key={nic} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
-                                            <code style={{ fontWeight: 600, fontSize: '13px' }}>{nic}</code>
-                                            {isUntagged && (
-                                                <span style={{ fontSize: '11px', fontWeight: 600, color: '#10b981', background: 'rgba(16, 185, 129, 0.12)', padding: '2px 6px', borderRadius: '4px' }}>
-                                                    Lab Síť / Internet
-                                                </span>
-                                            )}
-                                            {netDesc && (
-                                                <span className="text-muted" style={{ fontSize: '12px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                    {netDesc.replace(nic + ':', '').trim()}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <button 
-                                            type="button"
-                                            className="btn btn-sm btn-danger" 
-                                            onClick={() => handleRemoveNICClick(nic)}
-                                            disabled={Boolean(actionLoading)}
-                                            style={{ padding: '2px 8px', fontSize: '12px', marginLeft: '12px', flexShrink: 0 }}
-                                            title={`Odebrat ${nic} ze stroje ${vm.name}`}
-                                        >
-                                            {isRemoving && <span className="btn-spinner" />}
-                                            {isRemoving ? 'Odebírání...' : 'Odebrat rozhraní'}
-                                        </button>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    )}
-                </div>
-                
-                <div style={{ marginTop: '1.5rem', marginBottom: '1rem' }}>
-                    <h5>Aktivní síťová propojení</h5>
-                    {hasInternet && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', border: '1px solid rgba(16, 185, 129, 0.3)', backgroundColor: 'rgba(16, 185, 129, 0.08)', borderRadius: '6px', marginBottom: '8px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#10b981' }}></span>
-                                <strong style={{ color: '#10b981', fontSize: '13px' }}>Laboratorní síť (Internet / Stahování balíčků)</strong>
-                                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>[bridge=vmbr0]</span>
-                            </div>
-                            {onDisconnectLabNetwork && (
-                                <button 
-                                    type="button" 
-                                    className="btn btn-sm btn-secondary" 
-                                    onClick={handleDisconnectLabClick} 
-                                    disabled={Boolean(actionLoading)}
-                                    style={{ padding: '2px 8px', fontSize: '12px' }}
-                                >
-                                    {actionLoading === 'lab_disconnect' && <span className="btn-spinner" />}
-                                    {actionLoading === 'lab_disconnect' ? 'Odpojování...' : 'Odpojit'}
-                                </button>
+                <div className="table-container">
+                    <table className="vm-table simple">
+                        <tbody>
+                            {(vm.available_nics || []).length === 0 && (
+                                <tr><td className="text-muted" style={{ padding: 16 }}>Stroj nemá žádné síťové rozhraní.</td></tr>
                             )}
-                        </div>
-                    )}
-
-                    {connectionsCount === 0 && !hasInternet ? (
-                        <p className="text-muted">Zatím žádná síťová propojení.</p>
-                    ) : connectionsCount > 0 ? (
-                        <ul style={{ listStyleType: 'none', padding: 0, margin: 0 }}>
-                            {(vm.connections || []).map(conn => {
-                                const cVm = allVMs.find(v => String(v.id) === String(conn.target_vm_id));
-                                const isDisconnecting = actionLoading === 'disconnect_' + conn.target_vm_id;
+                            {(vm.available_nics || []).map(nic => {
+                                const netDesc = (vm.networks || []).find(n => n.startsWith(nic + ':')) || '';
+                                const isInternet = hasInternet && netDesc !== '' && !netDesc.includes('tag=');
+                                const conn = (vm.connections || []).find(c => c.local_nic === nic);
+                                const peer = conn ? allVMs.find(v => String(v.id) === String(conn.target_vm_id)) : undefined;
+                                const busy = Boolean(actionLoading);
                                 return (
-                                    <li key={conn.target_vm_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                                        <div style={{ fontFamily: 'monospace', fontSize: '14px' }}>
-                                            <strong>{vm.name}</strong> [<code>{conn.local_nic}</code>] 
-                                            <span style={{ margin: '0 8px', color: 'var(--text-muted)' }}>&lt;----&gt;</span> 
-                                            [<code>{conn.target_nic}</code>] <strong>{cVm ? cVm.name : conn.target_vm_id}</strong>
-                                        </div>
-                                        <button 
-                                            type="button"
-                                            className="btn btn-sm btn-danger" 
-                                            disabled={Boolean(actionLoading)}
-                                            onClick={() => handleDisconnectClick(String(conn.target_vm_id), conn.local_nic, conn.target_nic)}
-                                        >
-                                            {isDisconnecting && <span className="btn-spinner" />}
-                                            {isDisconnecting ? 'Odpojování...' : 'Odpojit'}
-                                        </button>
-                                    </li>
+                                    <tr key={nic}>
+                                        <td style={{ width: 70 }}><code className="fw-500">{nic}</code></td>
+                                        <td>
+                                            {isInternet ? (
+                                                <span><span className="led on" style={{ marginRight: 8 }} />Internet</span>
+                                            ) : conn ? (
+                                                <span>↔ <strong>{peer ? peer.name : `#${conn.target_vm_id}`}</strong> <span className="text-muted">({conn.target_nic})</span></span>
+                                            ) : (
+                                                <span className="text-muted">nepřipojeno</span>
+                                            )}
+                                        </td>
+                                        <td>
+                                            <div className="row-actions">
+                                                {isInternet && onDisconnectLabNetwork && (
+                                                    <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={handleDisconnectLabClick}>
+                                                        {actionLoading === 'lab_disconnect' && <span className="btn-spinner" />}Odpojit
+                                                    </button>
+                                                )}
+                                                {conn && (
+                                                    <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => handleDisconnectClick(String(conn.target_vm_id), conn.local_nic, conn.target_nic)}>
+                                                        {actionLoading === 'disconnect_' + conn.target_vm_id && <span className="btn-spinner" />}Odpojit
+                                                    </button>
+                                                )}
+                                                {!isInternet && !conn && (
+                                                    <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => handleRemoveNICClick(nic)} title="Odebrat síťovou kartu ze stroje">
+                                                        {actionLoading === 'remove_' + nic && <span className="btn-spinner" />}Odebrat
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
                                 );
                             })}
-                        </ul>
-                    ) : null}
+                        </tbody>
+                    </table>
                 </div>
+                {Boolean((vm as any).is_vulnerable) && !hasInternet && (
+                    <p className="text-muted" style={{ fontSize: 13, marginTop: 8 }}>Zranitelný stroj nelze připojit k internetu.</p>
+                )}
 
                 {(availableVMsToConnect.length > 0 || !hasInternet) && unusedLocalNICs.length > 0 && (
-                    <form onSubmit={handleConnectSubmit} style={{ display: 'flex', gap: '12px', alignItems: 'flex-end', flexWrap: 'wrap', marginTop: '1.5rem', backgroundColor: 'var(--card-bg-subtle)', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                    <form onSubmit={handleConnectSubmit} style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', flexWrap: 'wrap', marginTop: 16 }}>
                         <div className="form-group" style={{ flex: '1 1 140px', minWidth: '120px', marginBottom: 0 }}>
-                            <label>Lokální rozhraní:</label>
+                            <label>Rozhraní</label>
                             <select value={localNic} onChange={(e) => setLocalNic(e.target.value)} required>
-                                <option value="">-- Vybrat --</option>
+                                <option value="">–</option>
                                 {unusedLocalNICs.map(nic => (
                                     <option key={nic} value={nic}>{nic}</option>
                                 ))}
                             </select>
                         </div>
                         <div className="form-group" style={{ flex: '2 1 220px', minWidth: '180px', marginBottom: 0 }}>
-                            <label>Připojit k cíli:</label>
+                            <label>Propojit s</label>
                             <select 
                                 value={connectionTargetId} 
                                 onChange={(e) => setConnectionTargetId(e.target.value)}
                                 required
                             >
-                                <option value="">-- Vybrat cíl propojení --</option>
+                                <option value="">Vyberte…</option>
                                 {!hasInternet && (
-                                    <option value="__LAB_NETWORK__" style={{ fontWeight: 600, color: '#10b981' }}>
-                                        Laboratorní síť (Internet / Balíčky vmbr0)
-                                    </option>
+                                    <option value="__LAB_NETWORK__">Internet</option>
                                 )}
                                 {availableVMsToConnect.map(v => {
                                     const uNics = getUnusedNICs(v);
                                     const optKey = `${(v as any).node || 'pve'}-${v.id}`;
                                     return (
                                         <option key={optKey} value={String(v.id)} disabled={uNics.length === 0}>
-                                            {v.name} (VMID: {v.id}, {uNics.length} rozhraní k dispozici)
+                                            {v.name}{uNics.length === 0 ? ' (nemá volné rozhraní)' : ''}
                                         </option>
                                     );
                                 })}
@@ -343,9 +242,9 @@ export function NetworkingModal({
                         </div>
                         {!isLabSelected && connectionTargetId && unusedTargetNICs.length > 0 && (
                             <div className="form-group" style={{ flex: '1 1 140px', minWidth: '120px', marginBottom: 0 }}>
-                                <label>Cílové rozhraní:</label>
+                                <label>Jeho rozhraní</label>
                                 <select value={targetNic} onChange={(e) => setTargetNic(e.target.value)} required>
-                                    <option value="">-- Vybrat --</option>
+                                    <option value="">–</option>
                                     {unusedTargetNICs.map(nic => (
                                         <option key={nic} value={nic}>{nic}</option>
                                     ))}
@@ -364,19 +263,13 @@ export function NetworkingModal({
                     </form>
                 )}
                 
-                {unusedLocalNICs.length === 0 && (
-                    <p className="text-muted" style={{ marginTop: '1rem', fontStyle: 'italic' }}>
-                        Nejsou k dispozici žádná volná rozhraní. Pro vytvoření dalších propojení přidejte novou virtuální síťovou kartu.
-                    </p>
-                )}
-
-                <div className="modal-actions" style={{ marginTop: '2rem' }}>
-                    <button 
-                        className="btn btn-secondary" 
-                        onClick={onClose}
-                    >
-                        Zavřít
+                <div style={{ marginTop: 14 }}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddNICClick} disabled={Boolean(actionLoading)}>
+                        {actionLoading === 'add_nic' && <span className="btn-spinner" />}Přidat síťovou kartu
                     </button>
+                    {unusedLocalNICs.length === 0 && (
+                        <span className="text-muted" style={{ fontSize: 13, marginLeft: 10 }}>Pro další propojení je potřeba volná karta.</span>
+                    )}
                 </div>
             </div>
         </div>

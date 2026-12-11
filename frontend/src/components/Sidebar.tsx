@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 
-export type AppSection = 'vms' | 'labs' | 'templates' | 'fleet' | 'classes' | 'students' | 'audit';
+export type AppSection = 'vms' | 'labs' | 'templates' | 'classes' | 'audit';
 
 interface SidebarProps {
     section: AppSection;
@@ -78,7 +78,7 @@ export function Sidebar(props: SidebarProps) {
             </div>
 
             <div className="sidebar-section">
-                {link('vms', 'Moje stroje', vmCount)}
+                {link('vms', isTeacher ? 'Stroje' : 'Moje stroje', vmCount)}
                 <button type="button" className="sidebar-link" onClick={onOpenNetworkMap} title="Síťová mapa">
                     {icons.map}
                     <span>Síťová mapa</span>
@@ -89,10 +89,8 @@ export function Sidebar(props: SidebarProps) {
                 <div className="sidebar-section">
                     <div className="sidebar-section-title">Výuka</div>
                     {link('labs', 'Laboratoře')}
-                    {link('classes', 'Třídy')}
-                    {link('students', 'Studenti')}
+                    {link('classes', 'Třídy a studenti')}
                     {link('templates', 'Šablony')}
-                    {link('fleet', 'Cluster a uzly')}
                     {link('audit', 'Záznam aktivit')}
                 </div>
             )}

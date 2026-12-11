@@ -2,19 +2,23 @@ import { useState, useEffect } from 'react';
 import { TeacherStudentInfo } from '../types';
 import { ConfirmModal } from './ConfirmModal';
 import { apiFetch } from '../api';
+import { RowMenu } from './RowMenu';
 
 interface StudentsManagerProps {
     token: string;
     onMessage: (msg: string) => void;
     onViewStudentVMs?: (studentEmail: string) => void;
     onDeployLabForStudent?: (studentUUID: string) => void;
+    /** Called after accounts are created or deleted. */
+    onChanged?: () => void;
 }
 
 export function StudentsManager({ 
     token, 
     onMessage, 
     onViewStudentVMs,
-    onDeployLabForStudent 
+    onDeployLabForStudent,
+    onChanged,
 }: StudentsManagerProps) {
     const [students, setStudents] = useState<TeacherStudentInfo[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -90,6 +94,7 @@ export function StudentsManager({
             setNewPassword('');
             setShowEnrollForm(false);
             await fetchStudents();
+            onChanged?.();
         } catch (err: any) {
             onMessage(`Nepodařilo se vytvořit účet: ${err.message}`);
         } finally {
@@ -115,6 +120,7 @@ export function StudentsManager({
                     }
                     onMessage(`Účet ${st.email} byl úspěšně odstraněn`);
                     await fetchStudents();
+                    onChanged?.();
                 } catch (err: any) {
                     onMessage(`Smazání účtu selhalo: ${err.message}`);
                 }
@@ -154,12 +160,9 @@ export function StudentsManager({
         return (st.email || '').toLowerCase().includes(q) || (st.uuid || '').toLowerCase().includes(q);
     });
 
-    const totalStudents = students.filter(s => s.role !== 'teacher').length;
-    const totalAssignedVMs = students.reduce((acc, s) => acc + (s.vm_count || 0), 0);
-    const totalRunningVMs = students.reduce((acc, s) => acc + (s.running_vms || 0), 0);
 
     return (
-        <div className="card">
+        <div>
             <ConfirmModal 
                 isOpen={confirmDialog.isOpen}
                 message={confirmDialog.message}
@@ -205,215 +208,86 @@ export function StudentsManager({
                 </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '12px' }}>
-                <div>
-                    <h3 style={{ margin: 0 }}>Třída a studentské účty ({students.length})</h3>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-                        Správa přístupových účtů, přehled přidělených zdrojů a kontrola studentských relací
-                    </p>
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                    <button 
-                        className="btn btn-primary btn-sm"
-                        onClick={() => setShowEnrollForm(prev => !prev)}
-                    >
-                        {showEnrollForm ? 'Zavřít formulář' : '+ Vytvořit nový účet'}
-                    </button>
-                    <button 
-                        className="btn btn-secondary btn-sm"
-                        onClick={fetchStudents}
-                        disabled={isLoading}
-                    >
-                        {isLoading ? 'Obnovování...' : 'Obnovit'}
-                    </button>
-                </div>
-            </div>
-
-            <div className="stats-banner">
-                <div className="stat-box">
-                    <span className="stat-box-label">Zapsaní studenti</span>
-                    <span className="stat-box-val">{totalStudents}</span>
-                </div>
-                <div className="stat-box">
-                    <span className="stat-box-label">Přidělené stroje</span>
-                    <span className="stat-box-val">{totalAssignedVMs} VM</span>
-                </div>
-                <div className="stat-box">
-                    <span className="stat-box-label">Aktivní běžící VM</span>
-                    <span className="stat-box-val" style={{ color: 'var(--success-color)' }}>{totalRunningVMs}</span>
-                </div>
-                <div className="stat-box">
-                    <span className="stat-box-label">Vyučující účty</span>
-                    <span className="stat-box-val">{students.length - totalStudents}</span>
-                </div>
+            <div className="list-toolbar">
+                {students.length > 8 && (
+                    <input
+                        type="search"
+                        className="search-input"
+                        placeholder="Hledat podle e-mailu"
+                        value={searchQuery}
+                        onChange={e => setSearchQuery(e.target.value)}
+                    />
+                )}
+                <button type="button" className="btn btn-secondary btn-sm" style={{ marginLeft: 'auto' }} onClick={() => setShowEnrollForm(prev => !prev)}>
+                    {showEnrollForm ? 'Zavřít' : 'Nový účet'}
+                </button>
             </div>
 
             {showEnrollForm && (
-                <div style={{ padding: '16px', backgroundColor: 'var(--card-bg-subtle)', borderRadius: '8px', border: '1px solid var(--border-color)', marginBottom: '18px' }}>
-                    <h4 style={{ margin: '0 0 12px 0' }}>Vytvořit nový uživatelský účet</h4>
-                    <form onSubmit={handleEnrollStudent}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', alignItems: 'flex-end', marginBottom: '12px' }}>
-                            <div className="form-group" style={{ margin: 0 }}>
-                                <label>E-mailová adresa</label>
-                                <input 
-                                    type="email"
-                                    value={newEmail}
-                                    onChange={e => setNewEmail(e.target.value)}
-                                    placeholder="student@skola.cz"
-                                    required
-                                />
-                            </div>
-                            <div className="form-group" style={{ margin: 0 }}>
-                                <label>Uživatelské jméno (volitelné)</label>
-                                <input 
-                                    type="text"
-                                    value={newUsername}
-                                    onChange={e => setNewUsername(e.target.value)}
-                                    placeholder="login_student"
-                                />
-                            </div>
-                            <div className="form-group" style={{ margin: 0 }}>
-                                <label>Počáteční heslo</label>
-                                <input 
-                                    type="password"
-                                    value={newPassword}
-                                    onChange={e => setNewPassword(e.target.value)}
-                                    placeholder="Heslo účtu"
-                                    required
-                                />
-                            </div>
-                            <div className="form-group" style={{ margin: 0 }}>
-                                <label>Role účtu</label>
-                                <select 
-                                    value={newRole}
-                                    onChange={e => setNewRole(e.target.value as any)}
-                                >
-                                    <option value="student">Student</option>
-                                    <option value="teacher">Učitel</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                            <button 
-                                type="button" 
-                                className="btn btn-secondary btn-sm" 
-                                onClick={() => setShowEnrollForm(false)}
-                            >
-                                Zrušit
-                            </button>
-                            <button 
-                                type="submit" 
-                                className="btn btn-primary btn-sm" 
-                                disabled={isSubmitting || !newEmail.trim() || !newPassword}
-                            >
-                                {isSubmitting ? 'Vytváření účtu...' : 'Zaregistrovat účet'}
-                            </button>
-                        </div>
-                    </form>
-                </div>
+                <form onSubmit={handleEnrollStudent} className="card" style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 14 }}>
+                    <div className="form-group" style={{ margin: 0, flex: '2 1 220px' }}>
+                        <label>E-mail</label>
+                        <input type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="student@skola.cz" required />
+                    </div>
+                    <div className="form-group" style={{ margin: 0, flex: '1 1 160px' }}>
+                        <label>Heslo</label>
+                        <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} required minLength={8} />
+                    </div>
+                    <div className="form-group" style={{ margin: 0, flex: '0 1 130px' }}>
+                        <label>Role</label>
+                        <select value={newRole} onChange={e => setNewRole(e.target.value as any)}>
+                            <option value="student">Student</option>
+                            <option value="teacher">Učitel</option>
+                        </select>
+                    </div>
+                    <button type="submit" className="btn btn-primary" disabled={isSubmitting || !newEmail.trim() || !newPassword}>
+                        {isSubmitting ? 'Vytvářím…' : 'Vytvořit'}
+                    </button>
+                </form>
             )}
 
-            <div className="filter-bar">
-                <input 
-                    type="text"
-                    className="search-input"
-                    placeholder="Filtrovat studenty podle e-mailu..."
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                />
-                {searchQuery && (
-                    <button 
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setSearchQuery('')}
-                    >
-                        Vymazat filtr
-                    </button>
-                )}
-            </div>
-
             <div className="table-container">
-                <table className="vm-table">
+                <table className="vm-table simple">
                     <thead>
                         <tr>
-                            <th>Uživatel / E-mail</th>
-                            <th>Role</th>
-                            <th>Stroje celkem</th>
-                            <th>Běží</th>
-                            <th>Aktivní laboratoře</th>
-                            <th>Rychlé akce</th>
+                            <th>Účet</th>
+                            <th>Stroje</th>
+                            <th>Laboratoře</th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
+                        {isLoading && students.length === 0 && (
+                            <tr><td colSpan={4} className="text-center text-muted" style={{ padding: 20 }}>Načítám…</td></tr>
+                        )}
                         {filteredStudents.map(st => (
                             <tr key={st.uuid || st.email}>
                                 <td>
-                                    <div className="fw-500">{st.email}</div>
-                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                                        UUID: <span className="mono-tag">{st.uuid ? st.uuid.slice(0, 8) + '...' : '-'}</span>
-                                    </div>
+                                    <span className="fw-500">{st.email}</span>
+                                    {st.role === 'teacher' && <span className="tag kind" style={{ marginLeft: 8 }}>Učitel</span>}
                                 </td>
                                 <td>
-                                    <span className={`status-badge ${st.role === 'teacher' ? 'status-running' : 'status-stopped'}`}>
-                                        <span className="status-badge-dot"></span>
-                                        {st.role === 'teacher' ? 'Učitel' : 'Student'}
-                                    </span>
+                                    {st.vm_count || 0}
+                                    {(st.running_vms || 0) > 0 && <span className="text-muted"> · {st.running_vms} běží</span>}
                                 </td>
+                                <td>{st.lab_count || 0}</td>
                                 <td>
-                                    <strong>{st.vm_count || 0}</strong> VM
-                                </td>
-                                <td>
-                                    <span style={{ color: (st.running_vms || 0) > 0 ? 'var(--success-color)' : 'inherit', fontWeight: (st.running_vms || 0) > 0 ? 600 : 'normal' }}>
-                                        {st.running_vms || 0} běží
-                                    </span>
-                                </td>
-                                <td>{st.lab_count || 0} laboratoří</td>
-                                <td>
-                                    <div className="action-buttons">
-                                        {onViewStudentVMs && (
-                                            <button 
-                                                className="btn btn-secondary btn-sm"
-                                                onClick={() => onViewStudentVMs(st.email)}
-                                                title="Filtrovat a zobrazit virtuální stroje tohoto studenta v clusteru"
-                                            >
-                                                Zobrazit VM ({st.vm_count || 0})
-                                            </button>
-                                        )}
+                                    <div className="row-actions">
                                         {onDeployLabForStudent && (
-                                            <button 
-                                                className="btn btn-primary btn-sm"
-                                                onClick={() => onDeployLabForStudent(st.uuid)}
-                                                title="Nasadit laboratorní scénář pro tohoto studenta"
-                                            >
-                                                Nasadit lab
-                                            </button>
+                                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onDeployLabForStudent(st.uuid)}>Nasadit lab</button>
                                         )}
-                                        <button 
-                                            className="btn btn-secondary btn-sm"
-                                            onClick={() => {
-                                                setResetPasswordStudent(st);
-                                                setNewResetPassword('');
-                                            }}
-                                            title="Nastavit studentovi nové heslo"
-                                        >
-                                            Heslo
-                                        </button>
-                                        <button 
-                                            className="btn btn-danger btn-sm"
-                                            onClick={() => handleDeleteStudent(st)}
-                                            title="Smazat uživatelský účet"
-                                        >
-                                            Smazat
-                                        </button>
+                                        <RowMenu items={[
+                                            onViewStudentVMs && { label: 'Zobrazit stroje', onClick: () => onViewStudentVMs(st.email) },
+                                            { label: 'Nastavit nové heslo…', onClick: () => { setResetPasswordStudent(st); setNewResetPassword(''); } },
+                                            { divider: true },
+                                            { label: 'Smazat účet', danger: true, onClick: () => handleDeleteStudent(st) },
+                                        ]} />
                                     </div>
                                 </td>
                             </tr>
                         ))}
-                        {filteredStudents.length === 0 && (
-                            <tr>
-                                <td colSpan={6} className="text-center text-muted" style={{ padding: '24px' }}>
-                                    Nebyly nalezeny žádné uživatelské účty odpovídající filtru.
-                                </td>
-                            </tr>
+                        {!isLoading && filteredStudents.length === 0 && (
+                            <tr><td colSpan={4} className="text-center text-muted" style={{ padding: 20 }}>Žádné účty.</td></tr>
                         )}
                     </tbody>
                 </table>

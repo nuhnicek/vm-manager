@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { main } from '../../wailsjs/go/models';
 import { ProxmoxNode } from '../types';
 import { ConfirmModal } from './ConfirmModal';
+import { RowMenu } from './RowMenu';
 import { apiFetch } from '../api';
 
 interface TemplatesManagerProps {
@@ -157,262 +158,124 @@ export function TemplatesManager({
         return true;
     });
 
+    const vmOptions = vms.map(v => {
+        const nodeName = (v as any).node || 'pve1';
+        return <option key={`${nodeName}:${v.id}`} value={`${nodeName}:${v.id}`}>{v.name} (#{v.id}, {nodeName})</option>;
+    });
+
     return (
-        <div className="card">
-            <ConfirmModal 
+        <div>
+            <ConfirmModal
                 isOpen={confirmDialog.isOpen}
                 message={confirmDialog.message}
                 onConfirm={confirmDialog.onConfirm}
                 onCancel={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
             />
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '12px' }}>
-                <div>
-                    <h3 style={{ margin: 0 }}>Šablony Proxmox Clusteru ({templates.length})</h3>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-                        Základní obrazy virtuálních strojů dostupné napříč uzly clusteru pro nasazování laboratoří a instancí
-                    </p>
-                </div>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <button 
+            <div className="list-toolbar">
+                {templates.length > 8 && (
+                    <input
+                        type="search"
+                        className="search-input"
+                        placeholder="Hledat šablonu"
+                        value={searchQuery}
+                        onChange={e => setSearchQuery(e.target.value)}
+                    />
+                )}
+                <div style={{ marginLeft: 'auto' }}>
+                    <RowMenu
+                        label="Nová šablona"
                         className="btn btn-secondary btn-sm"
-                        onClick={() => setActiveAction(prev => prev === 'convert' ? 'none' : 'convert')}
-                    >
-                        {activeAction === 'convert' ? 'Zavřít formulář' : 'Převést VM na šablonu'}
-                    </button>
-                    <button 
-                        className="btn btn-primary btn-sm"
-                        onClick={() => setActiveAction(prev => prev === 'clone' ? 'none' : 'clone')}
-                    >
-                        {activeAction === 'clone' ? 'Zavřít formulář' : '+ Klonovat jako šablonu'}
-                    </button>
-                    <button className="btn btn-secondary btn-sm" onClick={onRefresh}>
-                        Obnovit
-                    </button>
+                        items={[
+                            { label: 'Kopií existujícího stroje', onClick: () => setActiveAction('clone') },
+                            { label: 'Převést stroj na šablonu (stroj zmizí)', onClick: () => setActiveAction('convert') },
+                        ]}
+                    />
                 </div>
             </div>
 
             {activeAction === 'convert' && (
-                <div style={{ padding: '16px', backgroundColor: 'var(--card-bg-subtle)', borderRadius: '8px', border: '1px solid var(--border-color)', marginBottom: '18px' }}>
-                    <h4 style={{ margin: '0 0 8px 0' }}>Převést existující virtuální stroj na šablonu (In-Place)</h4>
-                    <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: 'var(--text-muted)' }}>
-                        Převede existující zastavený virtuální stroj přímo na neměnnou šablonu v Proxmox VE.
-                    </p>
-                    <form onSubmit={handleConvert} style={{ display: 'flex', gap: '12px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                        <div className="form-group" style={{ margin: 0, flex: 1, minWidth: '240px' }}>
-                            <label>Vyberte VM k převodu</label>
-                            <select 
-                                value={convertVMKey} 
-                                onChange={e => setConvertVMKey(e.target.value)}
-                                required
-                            >
-                                <option value="">Vyberte virtuální stroj...</option>
-                                {vms.map(v => {
-                                    const nodeName = (v as any).node || 'pve1';
-                                    const keyVal = `${nodeName}:${v.id}`;
-                                    return (
-                                        <option key={keyVal} value={keyVal}>
-                                            {v.name} (VMID: {v.id}) - Uzel: {nodeName} [{v.status === 'Running' ? 'Běží' : 'Zastaveno'}]
-                                        </option>
-                                    );
-                                })}
-                            </select>
-                        </div>
-                        <button type="submit" className="btn btn-primary btn-sm" disabled={!convertVMKey || isProcessing}>
-                            {isProcessing ? 'Převádění...' : 'Převést na šablonu'}
-                        </button>
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveAction('none')}>
-                            Zrušit
-                        </button>
-                    </form>
-                </div>
+                <form onSubmit={handleConvert} className="card" style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 14 }}>
+                    <div className="form-group" style={{ margin: 0, flex: '1 1 300px' }}>
+                        <label>Stroj, který se změní na šablonu</label>
+                        <select value={convertVMKey} onChange={e => setConvertVMKey(e.target.value)} required>
+                            <option value="">Vyberte stroj…</option>
+                            {vmOptions}
+                        </select>
+                    </div>
+                    <button type="button" className="btn btn-secondary" onClick={() => setActiveAction('none')}>Zrušit</button>
+                    <button type="submit" className="btn btn-primary" disabled={!convertVMKey || isProcessing}>
+                        {isProcessing ? 'Převádím…' : 'Převést'}
+                    </button>
+                </form>
             )}
 
             {activeAction === 'clone' && (
-                <div style={{ padding: '16px', backgroundColor: 'var(--card-bg-subtle)', borderRadius: '8px', border: '1px solid var(--border-color)', marginBottom: '18px' }}>
-                    <h4 style={{ margin: '0 0 8px 0' }}>Klonovat VM jako novou šablonu Proxmox (víceuzlové)</h4>
-                    <form onSubmit={handleCloneAsTemplate}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: '12px' }}>
-                            <div className="form-group" style={{ margin: 0 }}>
-                                <label>Zdrojový virtuální stroj</label>
-                                <select 
-                                    value={cloneSourceVMKey} 
-                                    onChange={e => setCloneSourceVMKey(e.target.value)}
-                                    required
-                                >
-                                    <option value="">Vyberte zdrojový virtuální stroj...</option>
-                                    {vms.map(v => {
-                                        const nodeName = (v as any).node || 'pve1';
-                                        const keyVal = `${nodeName}:${v.id}`;
-                                        return (
-                                            <option key={keyVal} value={keyVal}>
-                                                {v.name} (VMID: {v.id}) - Uzel: {nodeName}
-                                            </option>
-                                        );
-                                    })}
-                                </select>
-                            </div>
-                            <div className="form-group" style={{ margin: 0 }}>
-                                <label>Název nové šablony</label>
-                                <input 
-                                    type="text" 
-                                    value={cloneName}
-                                    onChange={e => setCloneName(e.target.value)}
-                                    placeholder="např. debian12-networking"
-                                    required
-                                />
-                            </div>
-                            <div className="form-group" style={{ margin: 0 }}>
-                                <label>Cílový uzel</label>
-                                <select 
-                                    value={cloneTargetNode} 
-                                    onChange={e => setCloneTargetNode(e.target.value)}
-                                >
-                                    <option value="">Automatické vyvážení zátěže</option>
-                                    {nodes.map(n => (
-                                        <option key={n.name} value={n.name}>{n.name}</option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="form-group" style={{ margin: 0 }}>
-                                <label>RAM (MB)</label>
-                                <input 
-                                    type="number" 
-                                    value={cloneRAM}
-                                    onChange={e => setCloneRAM(Number(e.target.value))}
-                                    step={512}
-                                    min={512}
-                                />
-                            </div>
+                <form onSubmit={handleCloneAsTemplate} className="card" style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 14 }}>
+                    <div className="form-group" style={{ margin: 0, flex: '1 1 240px' }}>
+                        <label>Zdrojový stroj</label>
+                        <select value={cloneSourceVMKey} onChange={e => setCloneSourceVMKey(e.target.value)} required>
+                            <option value="">Vyberte stroj…</option>
+                            {vmOptions}
+                        </select>
+                    </div>
+                    <div className="form-group" style={{ margin: 0, flex: '1 1 200px' }}>
+                        <label>Název šablony</label>
+                        <input type="text" value={cloneName} onChange={e => setCloneName(e.target.value)} placeholder="např. debian12-site" required />
+                    </div>
+                    {nodes.length > 1 && (
+                        <div className="form-group" style={{ margin: 0, flex: '0 1 160px' }}>
+                            <label>Uzel</label>
+                            <select value={cloneTargetNode} onChange={e => setCloneTargetNode(e.target.value)}>
+                                <option value="">Automaticky</option>
+                                {nodes.map(n => <option key={n.name} value={n.name}>{n.name}</option>)}
+                            </select>
                         </div>
-                        <div className="form-group" style={{ marginBottom: '12px' }}>
-                            <label>Popis a poznámky k obrazu</label>
-                            <input 
-                                type="text" 
-                                value={cloneDescription}
-                                onChange={e => setCloneDescription(e.target.value)}
-                                placeholder="Předinstalované balíčky, síťové nástroje nebo účel šablony..."
-                            />
-                        </div>
-                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveAction('none')}>
-                                Zrušit
-                            </button>
-                            <button type="submit" className="btn btn-primary btn-sm" disabled={!cloneSourceVMKey || !cloneName.trim() || isProcessing}>
-                                {isProcessing ? 'Klonování a vytváření...' : 'Vytvořit klonovanou šablonu'}
-                            </button>
-                        </div>
-                    </form>
-                </div>
+                    )}
+                    <button type="button" className="btn btn-secondary" onClick={() => setActiveAction('none')}>Zrušit</button>
+                    <button type="submit" className="btn btn-primary" disabled={!cloneSourceVMKey || !cloneName.trim() || isProcessing}>
+                        {isProcessing ? 'Vytvářím…' : 'Vytvořit'}
+                    </button>
+                </form>
             )}
 
-            <div className="filter-bar">
-                <input 
-                    type="text"
-                    className="search-input"
-                    placeholder="Hledat šablonu podle názvu, VMID nebo uzlu..."
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                />
-
-                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                    <button 
-                        className={`btn btn-sm ${selectedNodeFilter === '' ? 'btn-secondary is-selected' : 'btn-secondary'}`}
-                        onClick={() => setSelectedNodeFilter('')}
-                    >
-                        Všechny uzly ({templates.length})
-                    </button>
-                    {nodes.map(n => {
-                        const count = templates.filter(t => (t as any).node === n.name).length;
-                        return (
-                            <button 
-                                key={n.name}
-                                className={`btn btn-sm ${selectedNodeFilter === n.name ? 'btn-secondary is-selected' : 'btn-secondary'}`}
-                                onClick={() => setSelectedNodeFilter(prev => prev === n.name ? '' : n.name)}
-                            >
-                                {n.name} ({count})
-                            </button>
-                        );
-                    })}
-                </div>
-
-                {(searchQuery || selectedNodeFilter) && (
-                    <button 
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => {
-                            setSearchQuery('');
-                            setSelectedNodeFilter('');
-                        }}
-                    >
-                        Vymazat filtr
-                    </button>
-                )}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '14px' }}>
-                {filteredTemplates.map(tpl => {
-                    const tplNode = (tpl as any).node;
-                    const cardKey = tplNode ? `${tplNode}-${tpl.id}` : String(tpl.id);
-                    return (
-                        <div 
-                            key={cardKey} 
-                            className="node-card"
-                            style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
-                        >
-                            <div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                                    <div>
-                                        <strong style={{ fontSize: '15px' }}>{tpl.name}</strong>
-                                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                                            UUID: <span className="mono-tag">{tpl.uuid || `tpl-${tpl.id}`}</span>
+            <div className="table-container">
+                <table className="vm-table simple">
+                    <thead>
+                        <tr>
+                            <th>Šablona</th>
+                            {nodes.length > 1 && <th>Uzel</th>}
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {filteredTemplates.map(tpl => {
+                            const tplNode = (tpl as any).node;
+                            return (
+                                <tr key={tplNode ? `${tplNode}-${tpl.id}` : String(tpl.id)}>
+                                    <td>
+                                        <div className="vm-name">{tpl.name}</div>
+                                        <div className="vm-sub">#{tpl.id}</div>
+                                    </td>
+                                    {nodes.length > 1 && <td className="text-muted">{tplNode || '–'}</td>}
+                                    <td>
+                                        <div className="row-actions">
+                                            {onQuickDeployTemplate && (
+                                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => onQuickDeployTemplate(String(tpl.id), tplNode)}>Vytvořit stroj</button>
+                                            )}
+                                            <RowMenu items={[{ label: 'Smazat šablonu', danger: true, onClick: () => handleDeleteTemplate(tpl) }]} />
                                         </div>
-                                    </div>
-                                    <span className="mono-tag" style={{ color: 'var(--primary-color)', fontWeight: 600 }}>
-                                        VMID: {tpl.id}
-                                    </span>
-                                </div>
-
-                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap' }}>
-                                    <span className="status-badge status-running">
-                                        <span className="status-badge-dot"></span>
-                                        Připraveno
-                                    </span>
-                                    {tplNode && (
-                                        <span className="mono-tag">
-                                            Uzel: {tplNode}
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', marginTop: '6px' }}>
-                                {onQuickDeployTemplate ? (
-                                    <button 
-                                        className="btn btn-primary btn-sm"
-                                        onClick={() => onQuickDeployTemplate(String(tpl.id), tplNode)}
-                                        title="Rychlé vytvoření instance z této šablony"
-                                    >
-                                        Nasadit VM
-                                    </button>
-                                ) : (
-                                    <span></span>
-                                )}
-                                <button 
-                                    className="btn btn-danger btn-sm"
-                                    onClick={() => handleDeleteTemplate(tpl)}
-                                    title="Odstranit šablonu z clusteru"
-                                >
-                                    Smazat
-                                </button>
-                            </div>
-                        </div>
-                    );
-                })}
-                {filteredTemplates.length === 0 && (
-                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', color: 'var(--text-muted)', padding: '32px' }}>
-                        Nebyly nalezeny žádné šablony odpovídající filtru.
-                    </div>
-                )}
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                        {filteredTemplates.length === 0 && (
+                            <tr><td colSpan={3} className="text-center text-muted" style={{ padding: 24 }}>
+                                {templates.length === 0 ? 'Zatím žádné šablony.' : 'Nic neodpovídá hledání.'}
+                            </td></tr>
+                        )}
+                    </tbody>
+                </table>
             </div>
         </div>
     );
