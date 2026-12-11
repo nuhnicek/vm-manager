@@ -75,7 +75,11 @@ everything, so this is mostly packaging.
 
 ## Phase 3: Classroom management
 
-- ⬜ Classes/groups: teacher creates a class, imports students (CSV), assigns labs to the whole class.
+- ✅ Classes: teachers create classes, add or remove students, and deploy a lab to a whole class
+  from the deploy dialog or the class page.
+- ✅ Roster import: paste or upload a list or CSV (`email` or `email;password`, Excel/Bakaláři
+  export with header). Missing accounts are created with generated passwords, shown once and
+  downloadable as CSV; bad lines are reported. The roster is never written to the audit log.
 - ⬜ Scheduled labs: start/end time, auto-stop at the end of the lesson, auto-teardown after N days.
 - ⬜ Live class dashboard: who is online, which VMs run, last console activity, per student.
 - ⬜ Teacher can open (or watch read-only) any student's console to help.

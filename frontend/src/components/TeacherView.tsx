@@ -9,6 +9,7 @@ import { ConfirmModal } from './ConfirmModal';
 import { NetworkTopologyModal } from './NetworkTopologyModal';
 import { apiFetch } from '../api';
 import { AuditLogView } from './AuditLogView';
+import { ClassesView, SchoolClass } from './ClassesView';
 
 interface TeacherViewProps {
     token: string;
@@ -27,7 +28,7 @@ interface TeacherViewProps {
     onTabChange?: (tab: TeacherTab) => void;
 }
 
-export type TeacherTab = 'labs' | 'templates' | 'fleet' | 'students' | 'audit';
+export type TeacherTab = 'labs' | 'templates' | 'fleet' | 'classes' | 'students' | 'audit';
 
 export function TeacherView({
     token,
@@ -50,6 +51,7 @@ export function TeacherView({
     const [labTemplates, setLabTemplates] = useState<LabTemplate[]>([]);
     const [labInstances, setLabInstances] = useState<LabInstance[]>([]);
     const [students, setStudents] = useState<TeacherStudentInfo[]>([]);
+    const [classes, setClasses] = useState<SchoolClass[]>([]);
 
     const [isLoading, setIsLoading] = useState(false);
     const [isCreateLabOpen, setIsCreateLabOpen] = useState(false);
@@ -102,6 +104,11 @@ export function TeacherView({
                 const stData = await respStudents.json();
                 setStudents(stData || []);
             }
+
+            const respClasses = await apiFetch('/teacher/classes');
+            if (respClasses.ok) {
+                setClasses((await respClasses.json()) || []);
+            }
         } catch (err) {
             console.error('Failed to load teacher lab data:', err);
         } finally {
@@ -148,6 +155,21 @@ export function TeacherView({
         });
     }, [labInstances, instanceSearch, instanceStatusFilter]);
 
+    /** Students for a bulk deploy (whole school or one class), or null for a single target. */
+    const deployTargets = (): TeacherStudentInfo[] | null => {
+        if (deployStudentUUID === '__ALL_STUDENTS__') {
+            return students.filter(s => s.role === 'student' || !s.role);
+        }
+        if (deployStudentUUID.startsWith('class:')) {
+            const cls = classes.find(c => `class:${c.id}` === deployStudentUUID);
+            const members = new Set(cls?.student_uuids || []);
+            return students.filter(s => members.has(s.uuid));
+        }
+        return null;
+    };
+    const bulkCount = deployTargets()?.length ?? 0;
+    const isBulkDeploy = deployStudentUUID === '__ALL_STUDENTS__' || deployStudentUUID.startsWith('class:');
+
     const handleDeploySubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!deployingLab || isDeploying) return;
@@ -173,10 +195,11 @@ export function TeacherView({
         };
 
         try {
-            if (deployStudentUUID === '__ALL_STUDENTS__') {
-                const targetStudents = students.filter(s => s.role === 'student' || !s.role);
+            const bulkTargets = deployTargets();
+            if (bulkTargets) {
+                const targetStudents = bulkTargets;
                 if (targetStudents.length === 0) {
-                    throw new Error('V databázi nejsou žádní studenti k hromadnému nasazení.');
+                    throw new Error(deployStudentUUID.startsWith('class:') ? 'Ve třídě nejsou žádní studenti.' : 'V databázi nejsou žádní studenti k hromadnému nasazení.');
                 }
 
                 let successCount = 0;
@@ -391,6 +414,15 @@ export function TeacherView({
                                             Všichni studenti ({students.length}) - Hromadné nasazení
                                         </option>
                                     )}
+                                    {classes.length > 0 && (
+                                        <optgroup label="Třídy">
+                                            {classes.map(c => (
+                                                <option key={c.id} value={`class:${c.id}`}>
+                                                    Třída {c.name} ({c.student_uuids.length})
+                                                </option>
+                                            ))}
+                                        </optgroup>
+                                    )}
                                     <optgroup label="Jednotliví studenti">
                                         {students.map(s => (
                                             <option key={s.uuid} value={s.uuid}>
@@ -406,7 +438,7 @@ export function TeacherView({
                                     type="text"
                                     value={deployLabPrefix}
                                     onChange={e => setDeployLabPrefix(e.target.value)}
-                                    placeholder={deployStudentUUID === '__ALL_STUDENTS__' ? 'např. sit1 (bude doplněn email studenta)' : 'např. sit-lab-01'}
+                                    placeholder={isBulkDeploy ? 'např. sit1 (bude doplněn email studenta)' : 'např. sit-lab-01'}
                                     disabled={isDeploying}
                                 />
                             </div>
@@ -414,9 +446,9 @@ export function TeacherView({
                                 <div style={{ fontWeight: 600, marginBottom: '4px' }}>Shrnutí topologie:</div>
                                 <div>Počet strojů na instanci: <strong>{deployingLab.vms?.length || 0}</strong></div>
                                 <div>Počet propojovacích segmentů: <strong>{deployingLab.networks?.length || 0}</strong></div>
-                                {deployStudentUUID === '__ALL_STUDENTS__' && (
+                                {isBulkDeploy && (
                                     <div style={{ marginTop: '6px', color: 'var(--primary-color)', fontWeight: 600 }}>
-                                        Bude vytvořeno celkem {(deployingLab.vms?.length || 0) * students.length} virtuálních strojů pro {students.length} studentů.
+                                        Bude vytvořeno celkem {(deployingLab.vms?.length || 0) * bulkCount} virtuálních strojů pro {bulkCount} studentů.
                                     </div>
                                 )}
                             </div>
@@ -432,7 +464,7 @@ export function TeacherView({
                                     Zrušit
                                 </button>
                                 <button type="submit" className="btn btn-primary" disabled={isDeploying}>
-                                    {isDeploying ? 'Nasazuji...' : deployStudentUUID === '__ALL_STUDENTS__' ? `Nasadit celé třídě (${students.length})` : 'Spustit instanci'}
+                                    {isDeploying ? 'Nasazuji...' : isBulkDeploy ? `Nasadit ${bulkCount} studentům` : 'Spustit instanci'}
                                 </button>
                             </div>
                         </form>
@@ -443,9 +475,10 @@ export function TeacherView({
             {onTabChange && (
                 <div className="page-head">
                     <div>
-                        <h1>{{ labs: 'Laboratoře', students: 'Třída a studenti', templates: 'Šablony', fleet: 'Cluster a uzly', audit: 'Záznam aktivit' }[activeTab]}</h1>
+                        <h1>{{ labs: 'Laboratoře', classes: 'Třídy', students: 'Studenti', templates: 'Šablony', fleet: 'Cluster a uzly', audit: 'Záznam aktivit' }[activeTab]}</h1>
                         <p>{{
                             labs: 'Scénáře, které můžete nasadit studentům, a laboratoře, které právě běží.',
+                            classes: 'Skupiny studentů. Import ze seznamu a nasazení laboratoře celé třídě najednou.',
                             students: 'Účty studentů, jejich stroje a nasazené laboratoře.',
                             templates: 'Základní obrazy, ze kterých se klonují stroje a laboratoře.',
                             fleet: 'Uzly Proxmoxu a všechny stroje napříč clusterem.',
@@ -830,6 +863,24 @@ export function TeacherView({
             )}
 
             {activeTab === 'audit' && <AuditLogView onMessage={onMessage} />}
+
+            {activeTab === 'classes' && (
+                <ClassesView
+                    students={students}
+                    onMessage={onMessage}
+                    onStudentsChanged={fetchLabs}
+                    onClassesChanged={setClasses}
+                    onDeployLabForClass={(cls: SchoolClass) => {
+                        setDeployStudentUUID(`class:${cls.id}`);
+                        setActiveTab('labs');
+                        if (labTemplates.length > 0) {
+                            setDeployingLab(labTemplates[0]);
+                        } else {
+                            onMessage('Nejdřív vytvořte laboratorní scénář.');
+                        }
+                    }}
+                />
+            )}
 
             {activeTab === 'students' && (
                 <StudentsManager 

@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 
-export type AppSection = 'vms' | 'labs' | 'templates' | 'fleet' | 'students' | 'audit';
+export type AppSection = 'vms' | 'labs' | 'templates' | 'fleet' | 'classes' | 'students' | 'audit';
 
 interface SidebarProps {
     section: AppSection;
@@ -34,6 +34,7 @@ const icons = {
     templates: <Icon><rect x="3" y="3" width="8" height="8" rx="1" /><rect x="13" y="3" width="8" height="8" rx="1" /><rect x="3" y="13" width="8" height="8" rx="1" /><path d="M17 13v8M13 17h8" /></Icon>,
     fleet: <Icon><rect x="3" y="4" width="18" height="12" rx="1.5" /><path d="M8 20h8M12 16v4" /><path d="M7 8h4M7 11h2" /></Icon>,
     students: <Icon><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 20a6.5 6.5 0 0 0-3-5.5" /></Icon>,
+    classes: <Icon><path d="M3 7l9-4 9 4-9 4-9-4z" /><path d="M7 9v5c0 1.7 2.2 3 5 3s5-1.3 5-3V9" /><path d="M21 7v6" /></Icon>,
     audit: <Icon><rect x="5" y="4" width="14" height="17" rx="1.5" /><path d="M9 4V3h6v1" /><path d="M9 10h6M9 14h6M9 18h3" /></Icon>,
     map: <Icon><circle cx="5" cy="6" r="2.5" /><circle cx="19" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M7.5 6h9M6.3 8.2l4.4 7.6M17.7 8.2l-4.4 7.6" /></Icon>,
     env: <Icon><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></Icon>,
@@ -88,7 +89,8 @@ export function Sidebar(props: SidebarProps) {
                 <div className="sidebar-section">
                     <div className="sidebar-section-title">Výuka</div>
                     {link('labs', 'Laboratoře')}
-                    {link('students', 'Třída a studenti')}
+                    {link('classes', 'Třídy')}
+                    {link('students', 'Studenti')}
                     {link('templates', 'Šablony')}
                     {link('fleet', 'Cluster a uzly')}
                     {link('audit', 'Záznam aktivit')}
