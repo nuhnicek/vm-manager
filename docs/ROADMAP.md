@@ -73,6 +73,13 @@ everything, so this is mostly packaging.
   components behind `src/platform.ts` (started).
 - ⬜ Decide the desktop app's future: keep as a thin wrapper around the web URL, or retire it.
 
+## UI simplification (done)
+
+The client was cut down to what students and teachers use daily: one machine table with a
+⋯ menu, a 6-entry teacher sidebar (Stroje, Síťová mapa, Laboratoře, Třídy a studenti,
+Šablony, Záznam aktivit), no stat tiles, UUIDs or duplicate headers. Projects were removed
+from the UI (the API still has them).
+
 ## Phase 3: Classroom management
 
 - ✅ Classes: teachers create classes, add or remove students, and deploy a lab to a whole class
@@ -80,7 +87,11 @@ everything, so this is mostly packaging.
 - ✅ Roster import: paste or upload a list or CSV (`email` or `email;password`, Excel/Bakaláři
   export with header). Missing accounts are created with generated passwords, shown once and
   downloadable as CSV; bad lines are reported. The roster is never written to the audit log.
-- ⬜ Scheduled labs: start/end time, auto-stop at the end of the lesson, auto-teardown after N days.
+- ✅ Scheduled labs: the deploy dialog takes the end of the lesson and when to delete the
+  machines (day/week/month after). A server job stops labs at the end time and deletes them
+  later; running labs show the end time and can be extended by 15 minutes. Recorded in the
+  activity log as automatic actions.
+- ⬜ Scheduled start (labs that start themselves before the lesson).
 - ⬜ Live class dashboard: who is online, which VMs run, last console activity, per student.
 - ⬜ Teacher can open (or watch read-only) any student's console to help.
 - ⬜ Quotas per student/class: max VMs, RAM, running time.

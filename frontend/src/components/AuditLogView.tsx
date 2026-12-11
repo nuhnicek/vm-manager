@@ -53,6 +53,15 @@ const ACTION_LABELS: Record<string, string> = {
     'lab.start': 'Spuštění laboratoře',
     'lab.stop': 'Zastavení laboratoře',
     'lab.delete': 'Smazání laboratoře',
+    'lab.schedule': 'Změna času laboratoře',
+    'lab.auto_stop': 'Konec hodiny: zastavení laboratoře',
+    'lab.auto_delete': 'Automatické smazání laboratoře',
+    'class.create': 'Vytvoření třídy',
+    'class.rename': 'Přejmenování třídy',
+    'class.delete': 'Smazání třídy',
+    'class.add_students': 'Přidání studentů do třídy',
+    'class.remove_student': 'Odebrání studenta z třídy',
+    'class.import': 'Import seznamu studentů',
     'student.create': 'Vytvoření účtu',
     'student.delete': 'Smazání účtu',
     'student.reset_password': 'Reset hesla',
@@ -126,6 +135,9 @@ function formatTime(iso: string): string {
 }
 
 function actorCell(e: AuditEvent) {
+    if (e.actor_role === 'system') {
+        return <span className="text-muted">automaticky</span>;
+    }
     if (e.actor_email || e.actor_uuid) {
         return (
             <>

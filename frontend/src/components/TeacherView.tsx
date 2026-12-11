@@ -9,6 +9,7 @@ import { apiFetch } from '../api';
 import { AuditLogView } from './AuditLogView';
 import { ClassesView, SchoolClass } from './ClassesView';
 import { RowMenu } from './RowMenu';
+import { nextClockTime, addDays, formatWhen, DELETE_AFTER_OPTIONS } from '../schedule';
 
 interface TeacherViewProps {
     token: string;
@@ -62,6 +63,8 @@ export function TeacherView({
     const [deployingLab, setDeployingLab] = useState<LabTemplate | null>(null);
     const [deployStudentUUID, setDeployStudentUUID] = useState<string>('');
     const [deployLabPrefix, setDeployLabPrefix] = useState<string>('');
+    const [deployEndTime, setDeployEndTime] = useState<string>('');
+    const [deployDeleteDays, setDeployDeleteDays] = useState<number>(0);
     const [isDeploying, setIsDeploying] = useState(false);
     const [deployProgressText, setDeployProgressText] = useState<string>('');
 
@@ -171,17 +174,42 @@ export function TeacherView({
     const bulkCount = deployTargets()?.length ?? 0;
     const isBulkDeploy = deployStudentUUID === '__ALL_STUDENTS__' || deployStudentUUID.startsWith('class:');
 
+    /** End and delete times chosen in the deploy dialog. */
+    const deploySchedule = (now: Date = new Date()) => {
+        const endsAt = deployEndTime ? nextClockTime(deployEndTime, now) : null;
+        const deleteAt = deployDeleteDays > 0 ? addDays(endsAt || now, deployDeleteDays) : null;
+        return { endsAt, deleteAt };
+    };
+
+    const updateSchedule = async (inst: LabInstance, endsAt: Date | null) => {
+        try {
+            const resp = await apiFetch(`/labs/instances/${inst.id}/schedule`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ends_at: endsAt ? endsAt.toISOString() : null, delete_at: inst.delete_at ?? null }),
+            });
+            if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).error || `HTTP ${resp.status}`);
+            onMessage(endsAt ? `Laboratoř skončí ${formatWhen(endsAt)}.` : 'Automatické ukončení zrušeno.');
+            await fetchLabs();
+        } catch (err: any) {
+            onMessage(`Změna času selhala: ${err.message}`);
+        }
+    };
+
     const handleDeploySubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!deployingLab || isDeploying) return;
         setIsDeploying(true);
 
+        const schedule = deploySchedule();
         const deploySingle = async (studentUuid: string, prefix: string) => {
-            const payload = {
+            const payload: Record<string, unknown> = {
                 template_id: deployingLab.id,
                 student_uuid: studentUuid,
-                lab_prefix: prefix
+                lab_prefix: prefix,
             };
+            if (schedule.endsAt) payload.ends_at = schedule.endsAt.toISOString();
+            if (schedule.deleteAt) payload.delete_at = schedule.deleteAt.toISOString();
             let resp: Response;
             resp = await apiFetch('/labs/deploy', {
                     method: 'POST',
@@ -233,6 +261,8 @@ export function TeacherView({
             setDeployingLab(null);
             setDeployStudentUUID('');
             setDeployLabPrefix('');
+            setDeployEndTime('');
+            setDeployDeleteDays(0);
             setDeployProgressText('');
             await fetchLabs();
             onRefreshVMs();
@@ -433,26 +463,30 @@ export function TeacherView({
                                     </optgroup>
                                 </select>
                             </div>
-                            <div className="form-group" style={{ marginBottom: '14px' }}>
-                                <label>Prefix instance (volitelné)</label>
-                                <input 
-                                    type="text"
-                                    value={deployLabPrefix}
-                                    onChange={e => setDeployLabPrefix(e.target.value)}
-                                    placeholder={isBulkDeploy ? 'např. sit1 (bude doplněn email studenta)' : 'např. sit-lab-01'}
-                                    disabled={isDeploying}
-                                />
+                            <div style={{ display: 'flex', gap: 12, marginBottom: 14 }}>
+                                <div className="form-group" style={{ margin: 0, flex: 1 }}>
+                                    <label>Konec hodiny (volitelné)</label>
+                                    <input type="time" value={deployEndTime} onChange={e => setDeployEndTime(e.target.value)} disabled={isDeploying} />
+                                </div>
+                                <div className="form-group" style={{ margin: 0, flex: 1 }}>
+                                    <label>Smazat stroje</label>
+                                    <select value={deployDeleteDays} onChange={e => setDeployDeleteDays(Number(e.target.value))} disabled={isDeploying}>
+                                        {DELETE_AFTER_OPTIONS.map(o => <option key={o.days} value={o.days}>{o.label}</option>)}
+                                    </select>
+                                </div>
                             </div>
-                            <div style={{ padding: '12px 14px', background: 'var(--primary-subtle)', borderRadius: '8px', fontSize: '13px', color: 'var(--text-main)', marginBottom: '18px', border: '1px solid var(--border-color)' }}>
-                                <div style={{ fontWeight: 600, marginBottom: '4px' }}>Shrnutí topologie:</div>
-                                <div>Počet strojů na instanci: <strong>{deployingLab.vms?.length || 0}</strong></div>
-                                <div>Počet propojovacích segmentů: <strong>{deployingLab.networks?.length || 0}</strong></div>
-                                {isBulkDeploy && (
-                                    <div style={{ marginTop: '6px', color: 'var(--primary-color)', fontWeight: 600 }}>
-                                        Bude vytvořeno celkem {(deployingLab.vms?.length || 0) * bulkCount} virtuálních strojů pro {bulkCount} studentů.
-                                    </div>
-                                )}
-                            </div>
+                            <p className="text-muted" style={{ fontSize: 13, margin: '0 0 18px' }}>
+                                {(() => {
+                                    const n = deployingLab.vms?.length || 0;
+                                    const total = isBulkDeploy ? n * bulkCount : n;
+                                    const { endsAt, deleteAt } = deploySchedule();
+                                    return [
+                                        `Vytvoří se ${total} ${total === 1 ? 'stroj' : total < 5 ? 'stroje' : 'strojů'}${isBulkDeploy ? ` (${n} pro každého z ${bulkCount} studentů)` : ''}.`,
+                                        endsAt ? ` Stroje se zastaví ${formatWhen(endsAt)}.` : '',
+                                        deleteAt ? ` Smažou se ${formatWhen(deleteAt)}.` : '',
+                                    ].join('');
+                                })()}
+                            </p>
 
                             {isDeploying && deployProgressText && (
                                 <div style={{ marginBottom: '14px', padding: '10px 14px', background: 'var(--badge-bg)', borderRadius: '6px', fontSize: '13px', fontWeight: 500 }}>
@@ -526,7 +560,11 @@ export function TeacherView({
                                                             <span className={`led${running ? ' on' : ''}`} />
                                                             <div>
                                                                 <div className="vm-name">{inst.lab_name}</div>
-                                                                <div className="vm-sub">{running ? 'Běží' : 'Zastaveno'}</div>
+                                                                <div className="vm-sub">
+                                                                    {running ? 'Běží' : inst.status === 'ready' ? 'Připraveno' : 'Zastaveno'}
+                                                                    {inst.ends_at && !inst.ended && ` · do ${formatWhen(inst.ends_at)}`}
+                                                                    {inst.delete_at && ` · smaže se ${formatWhen(inst.delete_at)}`}
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     </td>
@@ -542,6 +580,8 @@ export function TeacherView({
                                                                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleStartInstance(inst.id)}>Spustit</button>
                                                             )}
                                                             <RowMenu items={[
+                                                                running && { label: inst.ends_at && !inst.ended ? 'Prodloužit o 15 minut' : 'Ukončit za 45 minut', onClick: () => updateSchedule(inst, new Date(Math.max(inst.ends_at && !inst.ended ? new Date(inst.ends_at).getTime() : Date.now(), Date.now()) + (inst.ends_at && !inst.ended ? 15 : 45) * 60000)) },
+                                                                inst.ends_at && !inst.ended && { label: 'Zrušit automatické ukončení', onClick: () => updateSchedule(inst, null) },
                                                                 { label: 'Topologie', onClick: () => handleOpenInstanceTopology(inst) },
                                                                 ...(inst.vms || []).map(v => ({ label: `Konzole: ${v.template_vm_name || v.name}`, onClick: () => handleOpenVMConsole(v.vmid) })),
                                                                 { divider: true as const },

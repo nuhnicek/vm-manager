@@ -57,6 +57,12 @@ export interface LabInstance {
     status: string;
     vms: LabInstanceVM[];
     created_at: string;
+    /** End of the lesson: machines stop at this time. */
+    ends_at?: string;
+    /** The lab is deleted at this time. */
+    delete_at?: string;
+    /** The end-of-lesson stop has already run. */
+    ended?: boolean;
 }
 
 export interface TeacherStudentInfo {
