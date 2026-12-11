@@ -63,11 +63,14 @@ Required before a school will put student accounts on it.
 Students open a URL; nothing to install. The React frontend already has HTTP code paths for
 everything, so this is mostly packaging.
 
-- ⬜ Backend serves the built frontend (embedded `dist/`) on the same origin as the API.
-- ⬜ One frontend platform adapter: browser vs. desktop differences (pop-out console windows,
-  local config, updater) live in one module instead of `window.go` checks in every component.
-- ⬜ Production deployment: `docker compose` with backend, MongoDB, Redis and a TLS reverse proxy
-  (Caddy or nginx), with an optional WAF (e.g. Coraza/ModSecurity rules) in front.
+- ✅ Backend serves the built frontend (`FRONTEND_DIR`) on the same origin as the API; consoles
+  work same-origin; the frontend runs in a plain browser (pop-out consoles open a browser window,
+  desktop-only controls are hidden).
+- ✅ Production deployment (`vm-manager-backend/deploy/`): Docker Compose with the server image,
+  MongoDB, Redis and Caddy (automatic HTTPS, security headers incl. CSP, Coraza WAF with the
+  OWASP CRS, DetectionOnly by default). Verified end to end; session tokens redacted from logs.
+- ⬜ One frontend platform adapter: move the remaining `window.go` checks in `App.tsx` and the
+  components behind `src/platform.ts` (started).
 - ⬜ Decide the desktop app's future: keep as a thin wrapper around the web URL, or retire it.
 
 ## Phase 3: Classroom management
